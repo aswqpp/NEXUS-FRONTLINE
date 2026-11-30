@@ -68,6 +68,8 @@ export interface Unit {
   dischargeT: number
   abilityUses: Record<string, number>
   abilityReady: Record<string, number>
+  /** disrupted by the boss pulse: every received buff and overdrive is off until then */
+  blockedUntil: number
 }
 
 export interface AbilityDef {
@@ -146,6 +148,17 @@ export interface Enemy {
   freezeReadyAt: number
   accum: number
   inField: number
+  speedMul: number
+  phase: number
+  plate: number
+  plateT: number
+  plateWarned: number
+  droneT: number
+  droneWarned: number
+  pulseT: number
+  pulseWarned: number
+  parentId: number
+  portId: number
   alive: boolean
 }
 
@@ -181,6 +194,10 @@ export type SimEvent =
   | { e: 'overdrive'; unit: number }
   | { e: 'discharge'; x: number; y: number; r: number }
   | { e: 'economy'; credits: number; source: number }
+  | { e: 'bossWarn'; kind: 'plate' | 'drones' | 'pulse'; secs: number; x: number; y: number; r: number; boss: number }
+  | { e: 'bossPhase'; phase: number; boss: number }
+  | { e: 'bossPlate'; plate: 'kinetic' | 'energy'; boss: number }
+  | { e: 'disrupt'; x: number; y: number; r: number; blocked: number; absorbed: number }
   | { e: 'end'; won: boolean }
 
 interface ActiveWave {
@@ -207,6 +224,9 @@ export function enemyStatus() {
     lastHit: -99, slow: 0, slowUntil: 0, markUntil: 0, markBonus: 0, markSpread: 0, rootUntil: 0, rootReadyAt: 0,
     shredUntil: 0, shred: 0, dotUntil: 0, dotDps: 0, dotSrc: 0, dotBurst: 0, dotBurstRadius: 0, revealUntil: 0,
     vulnUntil: 0, vuln: 0, brittleUntil: 0, brittle: 0, chillCount: 0, freezeReadyAt: 0, accum: 0, inField: 0,
+    // boss pattern state (FORGE WARDEN): plate 1 = kinetic armour, 2 = energy armour
+    speedMul: 1, phase: 1, plate: 0, plateT: 0, plateWarned: 0, droneT: 0, droneWarned: 0, pulseT: 0, pulseWarned: 0,
+    parentId: 0, portId: 0,
   }
 }
 
@@ -292,7 +312,7 @@ export class Sim {
   }
 
   hpMul(wave: number): number {
-    return (1 + 0.09 * (wave - 1) + 0.004 * (wave - 1) ** 2) * this.diff.hp
+    return (1 + this.waveSet.hpLinear * (wave - 1) + this.waveSet.hpQuad * (wave - 1) ** 2) * this.diff.hp
   }
 
   /** Kill rewards + clear bonus for the next wave, if every enemy dies. */
@@ -395,6 +415,7 @@ export class Sim {
           dischargeT: 0,
           abilityUses: {},
           abilityReady: {},
+          blockedUntil: 0,
         }
         this.credits -= def.cost
         this.units.push(u)
@@ -621,13 +642,18 @@ export class Sim {
     }
   }
 
+  blocked(u: Unit): boolean {
+    return u.blockedUntil > this.time
+  }
+
   range(u: Unit): number {
-    return u.stats.range * (1 + u.buffs.range)
+    return u.stats.range * (1 + (this.blocked(u) ? 0 : u.buffs.range))
   }
 
   /** Attack speed from auras, overdrive and frenzy together, capped at +80% (06장). */
   attackSpeedBonus(u: Unit): number {
     const now = this.time
+    if (this.blocked(u)) return 0
     let a = u.buffs.attackSpeed
     if (u.odUntil > now) a += u.odSpeed
     if (u.frenzyUntil > now) a += this.frenzyOf(u)
@@ -639,6 +665,7 @@ export class Sim {
   }
 
   damageBonus(u: Unit): number {
+    if (this.blocked(u)) return 0
     return u.buffs.damage + (u.odUntil > this.time ? u.odDamage : 0)
   }
 
@@ -652,11 +679,11 @@ export class Sim {
   }
 
   detects(u: Unit): boolean {
-    return u.stats.detect || u.buffs.detect
+    return u.stats.detect || (u.buffs.detect && !this.blocked(u))
   }
 
   elevatedFor(u: Unit): boolean {
-    return u.stats.elevated || u.buffs.elevated
+    return u.stats.elevated || (u.buffs.elevated && !this.blocked(u))
   }
 
   /** CRYO B3 frost zones and OVERCLOCK fields (B3 shield, B5 accumulating slow). */
@@ -740,6 +767,85 @@ export class Sim {
     return this.bridges
   }
 
+  /** FORGE WARDEN (design.md 6-2): every pattern is announced at least 2 s ahead. */
+  private bossStep(e: Enemy, now: number) {
+    const k = e.def.boss_!
+    const frac = e.hp / e.maxHp
+    const phase = Math.min(k.phases, frac > 0.6 ? 1 : frac > 0.3 ? 2 : 3)
+    if (phase !== e.phase) {
+      e.phase = phase
+      e.droneT = 0
+      e.pulseT = 0
+      e.droneWarned = 0
+      e.pulseWarned = 0
+      if (phase >= 3) e.speedMul = k.rageSpeed
+      this.events.push({ e: 'bossPhase', phase, boss: e.id })
+    }
+    // phase 1+: armour plates swap between kinetic and energy resistance
+    e.plateT += DT
+    if (!e.plateWarned && e.plateT >= k.plateEvery - k.plateWarn) {
+      e.plateWarned = 1
+      this.events.push({ e: 'bossWarn', kind: 'plate', secs: k.plateWarn, x: e.x, y: e.y, r: e.def.radius, boss: e.id })
+    }
+    if (e.plateT >= k.plateEvery) {
+      e.plateT = 0
+      e.plateWarned = 0
+      e.plate = e.plate === 1 ? 2 : 1
+      this.events.push({ e: 'bossPlate', plate: e.plate === 1 ? 'kinetic' : 'energy', boss: e.id })
+    }
+    // phase 2+: the back port builds drones while it stands
+    const port = e.portId ? this.enemies.find((x) => x.id === e.portId && x.alive) : undefined
+    if (phase >= 2 && port) {
+      e.droneT += DT
+      if (!e.droneWarned && e.droneT >= k.droneEvery - k.droneWarn) {
+        e.droneWarned = 1
+        this.events.push({ e: 'bossWarn', kind: 'drones', secs: k.droneWarn, x: port.x, y: port.y, r: 0.5, boss: e.id })
+      }
+      if (e.droneT >= k.droneEvery) {
+        e.droneT = 0
+        e.droneWarned = 0
+        const drone = this.data.enemies.get(k.droneEnemy)!
+        for (let i = 0; i < k.droneCount; i++) this.spawn(drone, e.wave, Math.max(0, port.dist - 0.2 - 0.3 * i))
+      }
+    }
+    // phase 3: disruption pulse blocks every received buff near the boss
+    if (phase >= 3) {
+      e.pulseT += DT
+      if (!e.pulseWarned && e.pulseT >= k.pulseEvery - k.pulseWarn) {
+        e.pulseWarned = 1
+        this.events.push({ e: 'bossWarn', kind: 'pulse', secs: k.pulseWarn, x: e.x, y: e.y, r: k.pulseRadius, boss: e.id })
+      }
+      if (e.pulseT >= k.pulseEvery) {
+        e.pulseT = 0
+        e.pulseWarned = 0
+        let blocked = 0
+        let absorbed = 0
+        const guards = this.units.filter((r) => r.stats.disruptGuard > 0)
+        const paid = new Set<number>()
+        for (const u of this.units) {
+          if (Math.hypot(u.x - e.x, u.y - e.y) > k.pulseRadius) continue
+          const g = guards.find((r) => Math.hypot(r.x - u.x, r.y - u.y) <= r.stats.disruptGuard + 1e-6)
+          if (g) {
+            absorbed++
+            if (!paid.has(g.id)) {
+              paid.add(g.id)
+              this.addEnergy(g.stats.guardEnergy)
+            }
+            continue
+          }
+          u.blockedUntil = now + k.pulseBlock
+          blocked++
+        }
+        this.events.push({ e: 'disrupt', x: e.x, y: e.y, r: k.pulseRadius, blocked, absorbed })
+      }
+    }
+  }
+
+  /** The boss on the field, if any (HUD bar). */
+  get boss(): Enemy | undefined {
+    return this.enemies.find((e) => e.alive && e.def.boss_)
+  }
+
   addEnergy(n: number) {
     this.energy = Math.min(this.energyMax, this.energy + n)
   }
@@ -798,7 +904,7 @@ export class Sim {
     this.events.push({ e: 'waveStart', wave: index })
   }
 
-  private spawn(def: EnemyDef, wave: number, dist: number) {
+  private spawn(def: EnemyDef, wave: number, dist: number): Enemy {
     const hp = def.fixedHp ? def.hp * this.diff.hp : def.hp * this.hpMul(wave)
     const sh = def.shield * this.hpMul(wave)
     const e: Enemy = {
@@ -820,6 +926,13 @@ export class Sim {
     this.enemies.push(e)
     const w = this.active.find((a) => a.index === wave)
     if (w) w.alive++
+    if (def.boss_) {
+      e.plate = 1
+      const port = this.spawn(this.data.enemies.get(def.boss_.port)!, wave, Math.max(0, dist - def.boss_.portOffset))
+      port.parentId = e.id
+      e.portId = port.id
+    }
+    return e
   }
 
   private statFor(wave: number): WaveStat | undefined {
@@ -863,6 +976,20 @@ export class Sim {
     const len = this.map.length
     for (const e of this.enemies) {
       if (!e.alive) continue
+      if (e.def.attached) {
+        // boss parts ride on the parent; they disappear with it and never leak
+        const parent = this.enemies.find((x) => x.id === e.parentId && x.alive)
+        if (!parent) {
+          e.alive = false
+          this.enemyGone(e)
+          continue
+        }
+        e.dist = Math.max(0, parent.dist - (parent.def.boss_?.portOffset ?? 0.6))
+        this.map.posAt(e.dist, e)
+        e.angle = parent.angle
+        continue
+      }
+      if (e.def.boss_) this.bossStep(e, now)
       if (now > e.slowUntil) e.slow = 0
       // CRYO B3 frost zones on the path keep enemies slowed and stop regeneration
       for (const z of this.zones)
@@ -884,7 +1011,7 @@ export class Sim {
         }
       e.accum = accumRate > 0 ? Math.min(accumMax, e.accum + accumRate * DT) : 0
       const slow = Math.max(e.slow, e.accum)
-      if (now >= e.rootUntil) e.dist += e.def.speed * this.diff.speed * (1 - slow) * DT
+      if (now >= e.rootUntil) e.dist += e.def.speed * e.speedMul * this.diff.speed * (1 - slow) * DT
       if (e.dotUntil > now && e.dotDps > 0) {
         this.damage(e, e.dotDps * DT, 'electric', 0, this.units.find((x) => x.id === e.dotSrc), true)
         if (!e.alive) continue
@@ -1203,10 +1330,10 @@ export class Sim {
         e.vulnUntil = now + s.jailTime
         e.vuln = s.jailVuln
       }
-      if (u.buffs.bonusElectric > 0) this.damage(e, u.buffs.bonusElectric, 'electric', 0, u, true)
+      if (u.buffs.bonusElectric > 0 && !this.blocked(u)) this.damage(e, u.buffs.bonusElectric, 'electric', 0, u, true)
       if (!e.alive) return
       // CRYO C3 cooling tower: allies' hits chill for 0.6 s
-      if (u.buffs.chill > 0 && u.buffs.chill >= e.slow) {
+      if (u.buffs.chill > 0 && !this.blocked(u) && u.buffs.chill >= e.slow) {
         e.slow = u.buffs.chill
         e.slowUntil = Math.max(e.slowUntil, now + 0.6)
       }
@@ -1261,6 +1388,7 @@ export class Sim {
     let raw = amount * (this.marked(e) ? 1 + e.markBonus : 1)
     if (dtype === 'electric' && e.vulnUntil > this.time) raw *= 1 + e.vuln
     if (dtype === 'kinetic' && e.brittleUntil > this.time && e.slow > 0) raw *= 1 + e.brittle
+    if (e.plate && e.def.boss_ && ((e.plate === 1 && dtype === 'kinetic') || (e.plate === 2 && dtype === 'energy'))) raw *= 1 - e.def.boss_.plateResist
     let dealt = 0
     let onShield = false
     if (e.shield > 0) {

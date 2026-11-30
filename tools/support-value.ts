@@ -15,7 +15,13 @@ const TEAM: string[] = ['sentinel', 'sentinel', 'sentinel', 'sentinel', 'arc', '
 function probeData(base: GameData, hp: number): GameData {
   const d = structuredClone(base)
   d.difficulty.get('normal')!.hp = hp
-  for (const w of d.waves.get('neon_district_normal')!.waves) w.groups = w.groups.filter((g) => !d.enemies.get(g.enemy)!.boss)
+  const ws = d.waves.get('neon_district_normal')!
+  // the instrument is fixed (§11, §12): waves 1-10 on the HP curve it was calibrated on, so
+  // retuning later waves does not move the yardstick. Later waves would compound economy.
+  ws.waves = ws.waves.slice(0, 10)
+  ws.hpLinear = 0.09
+  ws.hpQuad = 0.004
+  for (const w of ws.waves) w.groups = w.groups.filter((g) => !d.enemies.get(g.enemy)!.boss)
   return d
 }
 

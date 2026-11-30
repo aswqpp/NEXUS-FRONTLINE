@@ -3,7 +3,7 @@
   "name": "RAIL-X",
   "code": "RLX",
   "role": "attack",
-  "cost": 350,
+  "cost": 400,
   "footprint": 1,
   "base": {
     "kind": "rail",
@@ -89,7 +89,7 @@
       {
         "name": "APEX 질량 투사기",
         "cost": 4200,
-        "text": "관통 무제한, 탄이 맵 끝까지, 피해 ×1.8",
+        "text": "관통 무제한, 탄이 맵 끝까지, 피해 ×1.5",
         "kind": "공격 방식",
         "effects": [
           {
@@ -105,7 +105,7 @@
           {
             "op": "mul",
             "stat": "damage",
-            "value": 1.8
+            "value": 1.5
           }
         ]
       },

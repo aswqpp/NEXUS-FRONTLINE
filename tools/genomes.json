@@ -1,0 +1,246 @@
+{
+ "balanced": {
+  "order": [
+   "sentinel",
+   "sentinel",
+   "cryo",
+   "arc",
+   "railx",
+   "sentinel",
+   "arc",
+   "railx",
+   "cryo",
+   "cryo",
+   "cryo",
+   "arc"
+  ],
+  "plans": {
+   "sentinel": {
+    "a": [
+     "C",
+     "C",
+     "C",
+     "A",
+     "A"
+    ],
+    "aUnits": 2,
+    "b": [
+     "B",
+     "C",
+     "B",
+     "B"
+    ]
+   },
+   "railx": {
+    "a": [
+     "B",
+     "B",
+     "B",
+     "B",
+     "B"
+    ],
+    "aUnits": 0,
+    "b": [
+     "A",
+     "A",
+     "C",
+     "A",
+     "A",
+     "A",
+     "C"
+    ]
+   },
+   "arc": {
+    "a": [
+     "C",
+     "C",
+     "C",
+     "C",
+     "C"
+    ],
+    "aUnits": 0,
+    "b": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A",
+     "B",
+     "B"
+    ]
+   },
+   "cryo": {
+    "a": [
+     "B",
+     "B",
+     "A",
+     "B",
+     "A"
+    ],
+    "aUnits": 1,
+    "b": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A"
+    ]
+   },
+   "overclock": {
+    "a": [
+     "A",
+     "A",
+     "A",
+     "A"
+    ],
+    "aUnits": 0,
+    "b": [
+     "A",
+     "C",
+     "A",
+     "C",
+     "A",
+     "A",
+     "A"
+    ]
+   },
+   "reactor": {
+    "a": [
+     "A",
+     "C",
+     "C",
+     "C",
+     "C",
+     "C"
+    ],
+    "aUnits": 0,
+    "b": [
+     "B",
+     "B",
+     "B",
+     "B"
+    ]
+   }
+  },
+  "cap": 10,
+  "perWave": 0.8074114686809482,
+  "upRatio": 1.5150875865947455
+ },
+ "monoSentinel": {
+  "order": [
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel"
+  ],
+  "plans": {
+   "sentinel": {
+    "a": [
+     "A",
+     "C",
+     "C",
+     "C",
+     "C",
+     "C"
+    ],
+    "aUnits": 1,
+    "b": [
+     "B",
+     "C",
+     "B",
+     "B"
+    ]
+   }
+  },
+  "cap": 10,
+  "perWave": 1.0766291227191684,
+  "upRatio": 2.4178979250136763
+ },
+ "monoRail": {
+  "order": [
+   "railx",
+   "railx",
+   "railx",
+   "railx",
+   "railx",
+   "railx",
+   "railx",
+   "railx",
+   "railx",
+   "railx",
+   "railx",
+   "railx"
+  ],
+  "plans": {
+   "railx": {
+    "a": [
+     "A",
+     "C",
+     "C",
+     "C",
+     "C",
+     "C"
+    ],
+    "aUnits": 0,
+    "b": [
+     "A",
+     "C",
+     "A",
+     "A"
+    ]
+   }
+  },
+  "cap": 8,
+  "perWave": 0.8365460629574952,
+  "upRatio": 2.5346532268449664
+ },
+ "monoArc": {
+  "order": [
+   "arc",
+   "arc",
+   "arc",
+   "arc",
+   "arc",
+   "arc",
+   "arc",
+   "arc",
+   "arc",
+   "arc",
+   "arc",
+   "arc"
+  ],
+  "plans": {
+   "arc": {
+    "a": [
+     "A",
+     "C",
+     "C",
+     "C",
+     "C",
+     "C"
+    ],
+    "aUnits": 0,
+    "b": [
+     "A",
+     "A",
+     "C",
+     "A",
+     "A",
+     "A",
+     "C"
+    ]
+   }
+  },
+  "cap": 8,
+  "perWave": 0.8365460629574952,
+  "upRatio": 2.5346532268449664
+ }
+}

@@ -44,7 +44,7 @@ export interface Preview {
 }
 
 interface Fx {
-  kind: 'rail' | 'chain' | 'pulse' | 'spark' | 'debris' | 'leak' | 'muzzle'
+  kind: 'rail' | 'chain' | 'pulse' | 'spark' | 'debris' | 'leak' | 'muzzle' | 'warn' | 'disrupt'
   ttl: number
   life: number
   a: number[]
@@ -244,6 +244,13 @@ export class BattleView {
         case 'death':
           this.fx.push({ kind: 'debris', ttl: 0.4, life: 0.4, a: [ev.x, ev.y] })
           break
+        case 'bossWarn':
+          // ground marker: a red ring that closes over the warning time (14장 boss telegraph)
+          this.fx.push({ kind: 'warn', ttl: ev.secs, life: ev.secs, a: [ev.x, ev.y, ev.kind === 'pulse' ? ev.r : ev.kind === 'drones' ? 0.7 : 1.3, ev.boss] })
+          break
+        case 'disrupt':
+          this.fx.push({ kind: 'disrupt', ttl: 0.6, life: 0.6, a: [ev.x, ev.y, ev.r] })
+          break
         case 'leak': {
           const [cx, cy] = this.sim.map.coreCenter
           this.fx.push({ kind: 'leak', ttl: 0.5, life: 0.5, a: [cx, cy] })
@@ -415,6 +422,13 @@ export class BattleView {
       for (const dx of [-0.15, 0, 0.15]) g.moveTo(u.x + dx, u.y - 0.42).lineTo(u.x + dx + 0.05, u.y - 0.58)
       g.stroke({ width: px * 1.5, color: hex(C.text2) })
     }
+    if (u.blockedUntil > now) {
+      // disrupted: a red X on the corner (shape + colour, 2-3)
+      const cx = u.cx + u.def.footprint - 0.14
+      const cy = u.cy + 0.14
+      g.moveTo(cx - 0.08, cy - 0.08).lineTo(cx + 0.08, cy + 0.08).moveTo(cx + 0.08, cy - 0.08).lineTo(cx - 0.08, cy + 0.08)
+      g.stroke({ width: px * 2, color: hex(C.red) })
+    }
     if (u.odUntil > now) {
       // overdrive: cyan corner ticks under the unit
       const r = 0.48
@@ -577,6 +591,21 @@ export class BattleView {
             g.rect(f.a[0] + Math.cos(a) * d, f.a[1] + Math.sin(a) * d, 0.06, 0.06)
           }
           g.fill({ color: hex(C.textDim), alpha: t * 0.6 })
+          break
+        case 'warn': {
+          // pulse warnings stay where they were announced; plate and drone warnings follow the boss
+          const b = this.sim.enemies.find((e) => e.id === f.a[3] && e.alive)
+          const cx = f.a[2] > 2 ? f.a[0] : b ? b.x : f.a[0]
+          const cy = f.a[2] > 2 ? f.a[1] : b ? b.y : f.a[1]
+          strokeArc(g, cx, cy, f.a[2] * (0.35 + 0.65 * t), 0, Math.PI * 2)
+          g.stroke({ width: px * 2, color: hex(C.red), alpha: 0.9 })
+          strokeArc(g, cx, cy, f.a[2], 0, Math.PI * 2)
+          g.stroke({ width: px, color: hex(C.red), alpha: 0.35 })
+          break
+        }
+        case 'disrupt':
+          strokeArc(g, f.a[0], f.a[1], f.a[2] * (1.1 - 0.1 * t), 0, Math.PI * 2)
+          g.stroke({ width: px * 3, color: hex(C.red), alpha: t * 0.6 })
           break
         case 'leak':
           g.rect(f.a[0] - 1, f.a[1] - 1, 2, 2).stroke({ width: px * 2, color: hex(C.red), alpha: t })

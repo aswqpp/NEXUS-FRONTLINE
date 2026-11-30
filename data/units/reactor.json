@@ -173,18 +173,18 @@
       {
         "name": "MK-II 차폐 코일",
         "cost": 800,
-        "text": "방전 반경 2→2.5칸, 방전 피해 20→32",
-        "kind": "공격 방식",
+        "text": "주변 2칸 아군 교란 면역, 교란 펄스를 막을 때마다 에너지 +10",
+        "kind": "상호작용",
         "effects": [
           {
             "op": "set",
-            "stat": "dischargeRadius",
-            "value": 2.5
+            "stat": "disruptGuard",
+            "value": 2
           },
           {
             "op": "set",
-            "stat": "dischargeDamage",
-            "value": 32
+            "stat": "guardEnergy",
+            "value": 10
           }
         ]
       },

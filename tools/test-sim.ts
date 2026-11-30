@@ -458,6 +458,104 @@ test('CRYO A2 취성: 둔화된 적이 받는 운동 피해 +40%', () => {
   assert.ok(Math.abs(hp - e!.hp - 14) < 1e-9, String(hp - e!.hp))
 })
 
+// ---------------------------------------------------------------- FORGE WARDEN
+const bossSim = (id: string) => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  s.credits = 1e6
+  s.core = 1e9
+  const def = data.enemies.get(id)!
+  ;(s as unknown as { spawn: (d: unknown, w: number, dist: number) => unknown }).spawn(def, 20, 20)
+  const boss = s.enemies.find((e) => e.def.id === id)!
+  return { s, boss }
+}
+const collect = (s: Sim, secs: number) => {
+  const evs: { e: string; kind?: string; at: number }[] = []
+  for (let i = 0; i < 60 * secs; i++) {
+    s.step()
+    for (const ev of s.events) evs.push({ ...(ev as object), at: s.time } as { e: string; kind?: string; at: number })
+    s.events.length = 0
+  }
+  return evs
+}
+
+test('보스: 생산구는 본체 뒤 0.6칸의 별도 표적, 본체와 함께 사라짐', () => {
+  const { s, boss } = bossSim('w00')
+  const port = s.enemies.find((e) => e.parentId === boss.id)!
+  s.step()
+  assert.ok(Math.abs(boss.dist - port.dist - 0.6) < 1e-9)
+  s.damage(boss, 1e6, 'electric', 0)
+  s.step()
+  assert.equal(s.enemies.filter((e) => e.alive).length, 0)
+})
+
+test('보스 1단계: 20초마다 장갑판 전환, 3초 전 예고, 저항 50%', () => {
+  const { s, boss } = bossSim('w00')
+  const evs = collect(s, 21)
+  const warn = evs.find((e) => e.e === 'bossWarn' && e.kind === 'plate')!
+  const swap = evs.find((e) => e.e === 'bossPlate')!
+  assert.ok(swap.at - warn.at >= 2.99, `${swap.at - warn.at}`)
+  assert.equal(boss.plate, 2)
+  const hp = boss.hp
+  s.damage(boss, 100, 'energy', 0)
+  assert.ok(Math.abs(hp - boss.hp - 50) < 1e-9)
+})
+
+test('보스 2단계: 생산구가 8초마다 드론 4기, 2초 전 예고, 생산구 파괴 시 중단', () => {
+  const { s, boss } = bossSim('w00')
+  boss.hp = boss.maxHp * 0.5
+  const evs = collect(s, 9)
+  const warn = evs.find((e) => e.e === 'bossWarn' && e.kind === 'drones')!
+  assert.ok(warn)
+  assert.equal(s.enemies.filter((e) => e.def.id === 'd01').length, 4)
+  const port = s.enemies.find((e) => e.parentId === boss.id)!
+  s.damage(port, 1e6, 'kinetic', 0)
+  collect(s, 10)
+  assert.equal(s.enemies.filter((e) => e.def.id === 'd01' && e.alive).length <= 4, true)
+  const before = s.enemies.filter((e) => e.def.id === 'd01').length
+  collect(s, 9)
+  assert.ok(s.enemies.filter((e) => e.def.id === 'd01').length <= before)
+})
+
+test('보스 3단계: 교란 펄스 2.5초 예고, 반경 4칸 아군 강화 6초 정지, REACTOR B3 근처는 면역 + 에너지', () => {
+  const { s, boss } = bossSim('w00')
+  const p = boss
+  // put an OVERCLOCK-buffed SENTINEL right beside the boss's path position
+  s.command({ t: 'place', unit: 'sentinel', cx: 3, cy: 6 })
+  s.command({ t: 'place', unit: 'overclock', cx: 4, cy: 6 })
+  const sent = s.units[0]
+  p.dist = s.map.project(3.5, 7.5)
+  p.hp = p.maxHp * 0.25
+  p.rootUntil = 1e9 // hold it beside the units for the test
+  const evs = collect(s, 15)
+  const warn = evs.find((e) => e.e === 'bossWarn' && e.kind === 'pulse')!
+  const hit = evs.find((e) => e.e === 'disrupt')!
+  assert.ok(hit.at - warn.at >= 2.49)
+  assert.ok(s.blocked(sent))
+  assert.equal(s.attackSpeedBonus(sent), 0)
+  assert.equal(boss.speedMul, 1.3)
+  // a REACTOR with B3 shields units within 2 cells and earns energy per pulse
+  const g = bossSim('w00')
+  g.s.command({ t: 'place', unit: 'sentinel', cx: 3, cy: 6 })
+  g.s.command({ t: 'place', unit: 'reactor', cx: 4, cy: 5 })
+  const r = g.s.units[1]
+  for (let i = 0; i < 3; i++) g.s.command({ t: 'upgrade', id: r.id, path: 'B' })
+  g.boss.dist = g.s.map.project(3.5, 7.5)
+  g.boss.hp = g.boss.maxHp * 0.25
+  g.boss.rootUntil = 1e9
+  g.s.energy = 0
+  collect(g.s, 15)
+  assert.equal(g.s.blocked(g.s.units[0]), false)
+  assert.ok(g.s.energy >= 10)
+})
+
+test('W-00 약화판은 2단계까지만 (교란 없음)', () => {
+  const { s, boss } = bossSim('w00w')
+  boss.hp = boss.maxHp * 0.1
+  const evs = collect(s, 20)
+  assert.equal(evs.some((e) => e.e === 'disrupt'), false)
+  assert.equal(boss.phase, 2)
+})
+
 if (failed) {
   console.log(`\n${failed}개 실패`)
   process.exit(1)

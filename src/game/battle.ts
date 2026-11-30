@@ -195,6 +195,48 @@ export class Battle {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
 
+  private warn: { text: string; until: number } | null = null
+  private bossEl: HTMLElement | null = null
+
+  /** Boss telegraphs into the HUD warning line (09장: text + ground marker + sound). */
+  private onEvents() {
+    const t = this.sim.time
+    for (const ev of this.sim.events) {
+      if (ev.e === 'bossWarn') {
+        const label = ev.kind === 'plate' ? '장갑 전환' : ev.kind === 'drones' ? '드론 생산' : '교란 펄스'
+        this.warn = { text: label, until: t + ev.secs }
+      } else if (ev.e === 'disrupt') this.warn = { text: `교란 — 강화 정지 ${ev.blocked}기${ev.absorbed ? `, 차폐 ${ev.absorbed}기` : ''}`, until: t + 2 }
+      else if (ev.e === 'bossPhase') this.warn = { text: ['', '', '2단계 — 생산구 가동', '3단계 — 교란, 이동 속도 +30%'][ev.phase] ?? '', until: t + 2.5 }
+    }
+  }
+
+  private updateBossBar() {
+    const b = this.sim.boss
+    if (!b) {
+      this.bossEl?.remove()
+      this.bossEl = null
+      return
+    }
+    if (!this.bossEl) {
+      this.bossEl = h('div', { id: 'bossbar', class: 'panel' })
+      this.bossEl.innerHTML = `<div class="bb-top"><span class="lbl">${b.def.code} ${b.def.name}</span><span class="bb-ph lbl"></span><span class="bb-pl"></span></div>
+        <div class="bb-bar"><i></i><b style="left:60%"></b><b style="left:30%"></b></div>`
+      this.mapui.append(this.bossEl)
+    }
+    const frac = Math.max(0, b.hp / b.maxHp)
+    ;(this.bossEl.querySelector('.bb-bar > i') as HTMLElement).style.width = `${frac * 100}%`
+    const ph = `${b.phase}단계 / ${b.def.boss_!.phases}`
+    const phEl = this.bossEl.querySelector('.bb-ph')!
+    if (phEl.textContent !== ph) phEl.textContent = ph
+    const port = this.sim.enemies.find((e) => e.id === b.portId && e.alive)
+    // one line: the warning (with countdown) replaces the plate/port status while it runs
+    const w = this.warn && this.warn.until > this.sim.time ? `${this.warn.text} ${Math.max(0, this.warn.until - this.sim.time).toFixed(1)}s` : ''
+    const pl = w || `${b.plate === 1 ? '운동' : '에너지'} 장갑 −50%${port ? ' · 생산구' : ' · 생산구 파괴'}`
+    const plEl = this.bossEl.querySelector('.bb-pl') as HTMLElement
+    if (plEl.textContent !== pl) plEl.textContent = pl
+    plEl.classList.toggle('warn', !!w)
+  }
+
   // ------------------------------------------------------------------ loop
 
   private frame = (now: number) => {
@@ -206,6 +248,7 @@ export class Battle {
       while (this.acc >= DT && steps < 12) {
         this.sim.step()
         this.view.pushEvents(this.sim.events)
+        this.onEvents()
         this.sim.events.length = 0
         this.acc -= DT
         steps++
@@ -252,6 +295,7 @@ export class Battle {
       if (pe.textContent !== price) pe.textContent = price
     }
     this.updateSelection()
+    this.updateBossBar()
     if (this.sellArmed && performance.now() > this.sellArmed.until) {
       this.sellArmed = null
       this.renderSelection()

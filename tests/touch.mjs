@@ -2,6 +2,7 @@
 // page sees real (trusted) pointer events, including two-finger pinch.
 // usage: node tests/touch.mjs   (dev server on :5190)
 import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5190'
@@ -95,7 +96,7 @@ const armedText = await page.textContent('[data-sell]')
 check('판매 1회 탭: 확정 문구로 바뀜', /판매 확정/.test(armedText ?? ''), armedText)
 await tap(await btnPt('[data-sell]'))
 let s6 = await state()
-check('판매 2회 탭: 판매, 같은 웨이브 전액 환급', s6.units === s4.units - 1 && s6.credits === s4.credits + 350)
+check('판매 2회 탭: 판매, 같은 웨이브 전액 환급', s6.units === s4.units - 1 && s6.credits === s4.credits + 400)
 
 // 6. pinch zoom
 const c = await cellPt(12, 8)
@@ -137,17 +138,23 @@ await tap(await btnPt('[data-a="resume"]'))
 const resumed = await page.evaluate(() => !window.__nf.paused && !document.getElementById('overlay').classList.contains('show'))
 check('일시정지 → 재개', paused && resumed)
 
-// 8. play 10 waves by touch: between waves, drag units from the rail onto the
-//    best-covering free cells (read-only hints from the sim), then tap the wave button.
-const plan = ['sentinel', 'sentinel', 'cryo', 'arc', 'railx', 'sentinel', 'arc', 'railx', 'cryo', 'arc', 'railx', 'sentinel', 'arc', 'sentinel']
+// 8. play the whole chapter (20 waves) by touch. Between waves: drag units from
+//    the rail onto the best-covering free cells, widen to a target count, then tap
+//    units and their upgrade buttons in the selection panel. Decisions come from
+//    read-only hints on the sim; every action goes through trusted touch events.
+// the build the search adversary found for the balanced class (tools/genomes.json)
+const G = JSON.parse(readFileSync(new URL('../tools/genomes.json', import.meta.url), 'utf8')).balanced
+const plan = G.order
 let k = 0
+let upgrades = 0
 await tap(await btnPt('#b-speed')); await tap(await btnPt('#b-speed')) // 3x
-for (let guard = 0; guard < 400; guard++) {
+for (let guard = 0; guard < 900; guard++) {
   const st = await state()
   if (st.st === 'won' || st.st === 'lost') break
   const canStart = await page.evaluate(() => window.__nf.sim.canStartWave && !window.__nf.sim.busy)
   if (canStart) {
-    for (;;) {
+    const want = Math.min(G.cap, Math.round(3 + (st.wave + 1) * G.perWave))
+    while ((await state()).units < want) {
       const id = plan[k % plan.length]
       const cell = await page.evaluate((id) => {
         const s = window.__nf.sim
@@ -167,13 +174,42 @@ for (let guard = 0; guard < 400; guard++) {
       if ((await state()).units === before) { console.log('  배치 실패', id, cell); break }
       k++
     }
+    // upgrades: the least-upgraded unit whose next planned step is affordable
+    for (;;) {
+      const pick = await page.evaluate((plans) => {
+        const s = window.__nf.sim
+        let best = null
+        const nth = {}
+        for (const u of s.units) {
+          const p = plans[u.def.id]
+          if (!p) continue
+          nth[u.def.id] = (nth[u.def.id] ?? 0) + 1
+          const order = nth[u.def.id] <= p.aUnits ? p.a : p.b
+          const done = u.levels.reduce((a, b) => a + b, 0)
+          const path = order[done]
+          if (!path || s.upgradeStatus(u, path).state !== 'buy') continue
+          if (!best || done < best.done) best = { x: u.cx, y: u.cy, path, done, id: u.id }
+        }
+        return best
+      }, G.plans)
+      if (!pick) break
+      await tap(await cellPt(pick.x, pick.y))
+      await wait(120)
+      const before = await page.evaluate((id) => window.__nf.sim.units.find((u) => u.id === id).levels.join(''), pick.id)
+      await tap(await btnPt(`.up[data-path="${pick.path}"]`))
+      await wait(320) // the panel's double-tap guard is 300 ms
+      const after = await page.evaluate((id) => window.__nf.sim.units.find((u) => u.id === id).levels.join(''), pick.id)
+      if (after === before) { console.log('  업그레이드 실패', pick); break }
+      upgrades++
+    }
+    await tap(await cellPt(20, 1))
     await tap(await btnPt('#b-wave'))
     if ((await state()).wave === 5) await page.screenshot({ path: 'shots/tmp-p2-w5.png' })
   }
   await wait(500)
 }
 const fin = await state()
-check('10웨이브를 터치로 끝까지', fin.st === 'won', `state=${fin.st} wave=${fin.wave} units=${fin.units}`)
+check('20웨이브를 터치로 끝까지 (배치·업그레이드 모두 탭)', fin.st === 'won', `state=${fin.st} wave=${fin.wave} units=${fin.units} 업그레이드 ${upgrades}회`)
 const resultText = await page.textContent('#overlay')
 check('승리 화면 문구', /구역 유지\. 대피 완료율 100%/.test(resultText ?? ''))
 await page.screenshot({ path: 'shots/tmp-p2-result.png' })

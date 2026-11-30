@@ -145,6 +145,9 @@ export interface UnitBase {
   waveBonusMul: number
   perfectCredits: number
   imperfectCredits: number
+  /** REACTOR B3: allies within radius ignore disruption; each absorbed pulse gives energy */
+  disruptGuard: number
+  guardEnergy: number
 }
 
 export type NumStat = { [K in keyof UnitBase]: UnitBase[K] extends number ? K : never }[keyof UnitBase]
@@ -162,7 +165,7 @@ export const NUM_STATS: NumStat[] = [
   'accumSlow', 'accumMax', 'energyPerOverheat', 'overdriveDiscount', 'perAllyDamage', 'perAllyMax', 'energyRate', 'energyCap',
   'supplyRadius', 'odSpeed', 'odDamage', 'odTime', 'odCooldown', 'odCost', 'odEnergyOnKill', 'odEnergyBonus',
   'dischargePeriod', 'dischargeRadius', 'dischargeDamage', 'dischargeEnergyPerHit', 'dischargeVuln', 'waveCredits',
-  'overflowCredits', 'overflowCap', 'waveBonusMul', 'perfectCredits', 'imperfectCredits',
+  'overflowCredits', 'overflowCap', 'waveBonusMul', 'perfectCredits', 'imperfectCredits', 'disruptGuard', 'guardEnergy',
 ]
 export const BOOL_STATS: BoolStat[] = ['elevated', 'detect', 'antiAir', 'knockbackAll', 'pulseAtTarget', 'revealInRange', 'stackFirst', 'overdriveSafe', 'odToEnergy', 'noOverheat']
 export const BUFFS = ['range', 'attackSpeed', 'damage', 'detect', 'cooldown', 'elevated', 'bonusElectric', 'chill'] as const
@@ -214,6 +217,28 @@ export interface EnemyDef {
   boss: boolean
   fixedHp: boolean
   split: { into: string; count: number } | null
+  /** rides on a parent enemy at a fixed path offset and never leaks on its own (boss parts) */
+  attached: boolean
+  boss_: BossKit | null
+}
+
+/** FORGE WARDEN pattern data (design.md 6-2). Times in seconds. */
+export interface BossKit {
+  phases: number
+  plateEvery: number
+  plateWarn: number
+  plateResist: number
+  port: string
+  portOffset: number
+  droneEnemy: string
+  droneEvery: number
+  droneCount: number
+  droneWarn: number
+  pulseEvery: number
+  pulseWarn: number
+  pulseRadius: number
+  pulseBlock: number
+  rageSpeed: number
 }
 
 export interface MapDef {
@@ -239,6 +264,9 @@ export interface WaveSet {
   map: string
   difficulty: string
   inflationBase: number
+  /** enemy HP multiplier for wave w: 1 + hpLinear (w-1) + hpQuad (w-1)^2 */
+  hpLinear: number
+  hpQuad: number
   waves: { groups: WaveGroup[] }[]
 }
 
@@ -457,6 +485,8 @@ function readUnit(r: Reader, v: unknown): UnitDef {
       waveBonusMul: r.num(b, 'waveBonusMul', bp, { min: 0, def: 0 }),
       perfectCredits: r.num(b, 'perfectCredits', bp, { min: 0, def: 0 }),
       imperfectCredits: r.num(b, 'imperfectCredits', bp, { min: 0, def: 0 }),
+      disruptGuard: r.num(b, 'disruptGuard', bp, { min: 0, def: 0 }),
+      guardEnergy: r.num(b, 'guardEnergy', bp, { min: 0, def: 0 }),
       pulseAtTarget: r.bool(b, 'pulseAtTarget', bp),
       revealInRange: r.bool(b, 'revealInRange', bp),
       stackFirst: r.bool(b, 'stackFirst', bp),
@@ -520,6 +550,27 @@ function readUpgrade(r: Reader, v: unknown, p: JPath): Upgrade {
   }
 }
 
+function readKit(r: Reader, v: unknown, p: JPath): BossKit {
+  const o = r.obj(v, p)
+  return {
+    phases: r.num(o, 'phases', p, { min: 1, max: 3 }),
+    plateEvery: r.num(o, 'plateEvery', p, { min: 1 }),
+    plateWarn: r.num(o, 'plateWarn', p, { min: 2 }),
+    plateResist: r.num(o, 'plateResist', p, { min: 0, max: 0.9 }),
+    port: r.str(o, 'port', p),
+    portOffset: r.num(o, 'portOffset', p, { min: 0 }),
+    droneEnemy: r.str(o, 'droneEnemy', p),
+    droneEvery: r.num(o, 'droneEvery', p, { min: 1 }),
+    droneCount: r.num(o, 'droneCount', p, { min: 1 }),
+    droneWarn: r.num(o, 'droneWarn', p, { min: 2 }),
+    pulseEvery: r.num(o, 'pulseEvery', p, { min: 1 }),
+    pulseWarn: r.num(o, 'pulseWarn', p, { min: 2 }),
+    pulseRadius: r.num(o, 'pulseRadius', p, { min: 0.5 }),
+    pulseBlock: r.num(o, 'pulseBlock', p, { min: 0 }),
+    rageSpeed: r.num(o, 'rageSpeed', p, { min: 1 }),
+  }
+}
+
 function readEnemies(r: Reader, v: unknown): EnemyDef[] {
   const o = r.obj(v, [])
   return r.arr(o.enemies, ['enemies']).map((e, i) => {
@@ -546,6 +597,8 @@ function readEnemies(r: Reader, v: unknown): EnemyDef[] {
       boss: r.bool(x, 'boss', p),
       fixedHp: r.bool(x, 'fixedHp', p),
       split,
+      attached: r.bool(x, 'attached', p),
+      boss_: x.kit === undefined ? null : readKit(r, x.kit, [...p, 'kit']),
     }
   })
 }
@@ -586,6 +639,8 @@ function readWaves(r: Reader, v: unknown, enemyIds: Set<string>): WaveSet {
     map: r.str(o, 'map', []),
     difficulty: r.str(o, 'difficulty', []),
     inflationBase: r.num(o, 'inflationBase', [], { min: 1 }),
+    hpLinear: r.num(o, 'hpLinear', [], { min: 0, def: 0.09 }),
+    hpQuad: r.num(o, 'hpQuad', [], { min: 0, def: 0.004 }),
     waves: r.arr(o.waves, ['waves']).map((w, i) => {
       const wo = r.obj(w, ['waves', i])
       const groups = r.arr(wo.groups, ['waves', i, 'groups']).map((g, j) => {
