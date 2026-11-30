@@ -16,5 +16,339 @@
     "elevated": false,
     "detect": false
   },
-  "summary": "냉각 펄스. 둔화 40%, 재생 정지."
+  "summary": "냉각 펄스. 둔화 40%, 재생 정지.",
+  "paths": {
+    "A": [
+      {
+        "name": "극저온 냉매",
+        "cost": 150,
+        "text": "펄스 피해 1→3",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "damage",
+            "value": 3
+          }
+        ]
+      },
+      {
+        "name": "취성 파괴",
+        "cost": 250,
+        "text": "둔화된 적이 받는 운동 피해 +40%",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "brittle",
+            "value": 0.4
+          }
+        ]
+      },
+      {
+        "name": "MK-II 냉각 분사기",
+        "cost": 500,
+        "text": "펄스 대신 원뿔 분사: 사거리 3.2, 60°, 초당 6, 둔화 유지",
+        "kind": "공격 방식",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "coneAngle",
+            "value": 60
+          },
+          {
+            "op": "set",
+            "stat": "range",
+            "value": 3.2
+          },
+          {
+            "op": "set",
+            "stat": "fireInterval",
+            "value": 0.25
+          },
+          {
+            "op": "set",
+            "stat": "damage",
+            "value": 1.5
+          }
+        ]
+      },
+      {
+        "name": "동결 파쇄",
+        "cost": 1125,
+        "text": "2회 연속 둔화된 적 1.2초 동결 (보스 제외, 같은 적 4초에 1회)",
+        "kind": "공격 방식",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "freezeTime",
+            "value": 1.2
+          },
+          {
+            "op": "set",
+            "stat": "freezeAfter",
+            "value": 2
+          },
+          {
+            "op": "set",
+            "stat": "freezeCooldown",
+            "value": 4
+          }
+        ]
+      },
+      {
+        "name": "APEX 액체질소 포",
+        "cost": 3000,
+        "text": "냉각탄: 표적 주변 1.5칸 피해 45 + 0.8초 동결, 1.5초마다",
+        "kind": "공격 방식",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "pulseAtTarget",
+            "value": true
+          },
+          {
+            "op": "set",
+            "stat": "burstRadius",
+            "value": 1.5
+          },
+          {
+            "op": "set",
+            "stat": "fireInterval",
+            "value": 1.5
+          },
+          {
+            "op": "set",
+            "stat": "damage",
+            "value": 45
+          },
+          {
+            "op": "set",
+            "stat": "freezeTime",
+            "value": 0.8
+          },
+          {
+            "op": "set",
+            "stat": "freezeAfter",
+            "value": 1
+          },
+          {
+            "op": "set",
+            "stat": "freezeCooldown",
+            "value": 2
+          }
+        ]
+      },
+      {
+        "name": "ABSOLUTE-Ω",
+        "cost": 8750,
+        "text": "능력: 맵 전체 3초 동결 후 5초 둔화 60%, 에너지 50, 재사용 80s",
+        "kind": "새 능력",
+        "effects": [
+          {
+            "op": "ability",
+            "id": "absolute",
+            "cooldown": 80,
+            "energy": 50,
+            "params": {
+              "freeze": 3,
+              "slowTime": 5,
+              "slow": 0.6
+            }
+          }
+        ]
+      }
+    ],
+    "B": [
+      {
+        "name": "확산 노즐",
+        "cost": 150,
+        "text": "반경 +20%",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "mul",
+            "stat": "range",
+            "value": 1.2
+          }
+        ]
+      },
+      {
+        "name": "강한 냉각",
+        "cost": 250,
+        "text": "둔화 40→50%",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "slow",
+            "value": 0.5
+          }
+        ]
+      },
+      {
+        "name": "MK-II 서리 지대",
+        "cost": 500,
+        "text": "펄스 자리에 4초간 둔화 65% 서리 지대",
+        "kind": "공격 방식",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "zoneTime",
+            "value": 4
+          },
+          {
+            "op": "set",
+            "stat": "zoneSlow",
+            "value": 0.65
+          }
+        ]
+      },
+      {
+        "name": "열 흡수",
+        "cost": 1125,
+        "text": "둔화된 적의 보호막 초당 5% 소멸, 재생 정지",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "meltRate",
+            "value": 0.05
+          }
+        ]
+      },
+      {
+        "name": "APEX 극지 기후",
+        "cost": 3000,
+        "text": "반경 2배, 둔화 60%, 범위 안 은폐 해제",
+        "kind": "표적 규칙",
+        "effects": [
+          {
+            "op": "mul",
+            "stat": "range",
+            "value": 2
+          },
+          {
+            "op": "set",
+            "stat": "slow",
+            "value": 0.6
+          },
+          {
+            "op": "set",
+            "stat": "revealInRange",
+            "value": true
+          }
+        ]
+      },
+      {
+        "name": "PERMAFROST-Ω",
+        "cost": 8750,
+        "text": "능력: 경로 4칸 10초 빙판, 이동 −80%, 재사용 60s",
+        "kind": "새 능력",
+        "effects": [
+          {
+            "op": "ability",
+            "id": "permafrost",
+            "cooldown": 60,
+            "energy": 0,
+            "params": {
+              "duration": 10,
+              "slow": 0.8
+            }
+          }
+        ]
+      }
+    ],
+    "C": [
+      {
+        "name": "냉각 배관",
+        "cost": 150,
+        "text": "과열 방지 범위 2→3칸",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "coolRadius",
+            "value": 3
+          }
+        ]
+      },
+      {
+        "name": "냉각 재활용",
+        "cost": 250,
+        "text": "둔화된 적 처치 시 +1 CR",
+        "kind": "자원",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "creditPerSlowKill",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "name": "MK-II 냉각탑",
+        "cost": 500,
+        "text": "주변 2.5칸 아군 공격에 0.6초 둔화 30%",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "aura",
+            "buff": "chill",
+            "value": 0.3,
+            "radius": 2.5
+          }
+        ]
+      },
+      {
+        "name": "결빙 전염",
+        "cost": 1125,
+        "text": "둔화된 적 처치 시 1칸 안 적에게 둔화 전염",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "contagion",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "name": "APEX 냉각 허브",
+        "cost": 3000,
+        "text": "3칸 안 고출력 유닛 피해 +15%, 고출력 재사용 −50%",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "hubRadius",
+            "value": 3
+          },
+          {
+            "op": "set",
+            "stat": "hubOdDamage",
+            "value": 0.15
+          },
+          {
+            "op": "set",
+            "stat": "hubOdCooldownMul",
+            "value": 0.5
+          }
+        ]
+      },
+      {
+        "name": "CRYOLINK-Ω",
+        "cost": 8750,
+        "text": "모든 아군 과열 면역",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "noOverheat",
+            "value": true
+          }
+        ]
+      }
+    ]
+  }
 }

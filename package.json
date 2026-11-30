@@ -15,7 +15,8 @@
     "tune": "tsx tools/tune.ts",
     "check:balance": "tsx tools/balance-check.ts",
     "replay": "tsx tools/replay.ts",
-    "step-value": "tsx tools/step-value.ts"
+    "step-value": "tsx tools/step-value.ts",
+    "support-value": "tsx tools/support-value.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",

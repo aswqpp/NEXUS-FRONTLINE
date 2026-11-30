@@ -1,7 +1,7 @@
 // Determinism, replay and data-error tests: npm test
 import assert from 'node:assert/strict'
 import { DataError, loadGameData } from '../src/sim/data.ts'
-import { Sim } from '../src/sim/sim.ts'
+import { Sim, enemyStatus } from '../src/sim/sim.ts'
 import { makeBot, runBuild } from './bots.ts'
 import { loadData, readDataFiles } from './nodeData.ts'
 
@@ -73,7 +73,7 @@ test('피해 계수: 중장갑 운동 0.4, 보호막 전기 2.0·에너지 0.25'
   s.command({ t: 'wave' })
   const mk = (id: string) => {
     const def = data.enemies.get(id)!
-    return { id: 0, def, wave: 1, dist: 1, x: 0, y: 0, angle: 0, hp: 100, maxHp: 100, shield: def.shield ? 40 : 0, maxShield: 40, lastHit: 0, slow: 0, slowUntil: 0, markUntil: 0, markBonus: 0, markSpread: 0, rootUntil: 0, rootReadyAt: 0, shredUntil: 0, shred: 0, dotUntil: 0, dotDps: 0, dotSrc: 0, dotBurst: 0, dotBurstRadius: 0, revealUntil: 0, vulnUntil: 0, vuln: 0, alive: true }
+    return { id: 0, def, wave: 1, dist: 1, x: 0, y: 0, angle: 0, hp: 100, maxHp: 100, shield: def.shield ? 40 : 0, maxShield: 40, ...enemyStatus(), alive: true }
   }
   const h = mk('h02')
   s.damage(h, 10, 'kinetic', 0)
@@ -229,7 +229,7 @@ test('업그레이드가 섞여도 같은 입력이면 같은 결과', () => {
 // ---------------------------------------------------------------- RAIL-X / ARC mechanics
 const fake = (s: Sim, id: string, dist: number, over: Partial<Record<string, number>> = {}) => {
   const def = data.enemies.get(id)!
-  const e = { id: 9000 + s.enemies.length, def, wave: 1, dist, x: 0, y: 0, angle: 0, hp: 100, maxHp: 100, shield: def.shield ? 40 : 0, maxShield: 40, lastHit: 0, slow: 0, slowUntil: 0, markUntil: 0, markBonus: 0, markSpread: 0, rootUntil: 0, rootReadyAt: 0, shredUntil: 0, shred: 0, dotUntil: 0, dotDps: 0, dotSrc: 0, dotBurst: 0, dotBurstRadius: 0, revealUntil: 0, vulnUntil: 0, vuln: 0, alive: true, ...over }
+  const e = { id: 9000 + s.enemies.length, def, wave: 1, dist, x: 0, y: 0, angle: 0, hp: 100, maxHp: 100, shield: def.shield ? 40 : 0, maxShield: 40, ...enemyStatus(), alive: true, ...over }
   s.map.posAt(dist, e)
   s.enemies.push(e)
   return e
@@ -317,6 +317,145 @@ test('에너지: 노드 옆 유닛이 초당 0.3 생산, 상한 50', () => {
   assert.ok(Math.abs(s.energy - e0 - 3) < 0.05, String(s.energy - e0))
   for (let i = 0; i < 60 * 200; i++) s.step()
   assert.equal(s.energy, 50)
+})
+
+// ---------------------------------------------------------------- CRYO / OVERCLOCK / REACTOR
+test('REACTOR 2×2 배치: 네 칸 모두 판정, 어느 칸을 눌러도 같은 유닛', () => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  s.credits = 1e6
+  assert.equal(s.canPlace('reactor', 1, 4).ok, false) // overlaps the path
+  assert.ok(s.command({ t: 'place', unit: 'reactor', cx: 3, cy: 5 }))
+  const r = s.units[0]
+  assert.equal(r.x, 4)
+  assert.equal(s.unitAt(4, 6)?.id, r.id)
+  assert.equal(s.canPlace('sentinel', 4, 6).reason, '설치 불가: 다른 유닛')
+  s.command({ t: 'sell', id: r.id })
+  assert.ok(s.canPlace('sentinel', 4, 6).ok)
+})
+
+test('OVERCLOCK: 공격 속도 +30%, 20초마다 3초 과열, 2칸 안 CRYO가 있으면 과열 없음', () => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  s.credits = 1e6
+  s.command({ t: 'place', unit: 'sentinel', cx: 3, cy: 6 })
+  s.command({ t: 'place', unit: 'overclock', cx: 4, cy: 6 })
+  const u = s.units[0]
+  s.step()
+  assert.ok(Math.abs(s.attackSpeedBonus(u) - 0.3) < 1e-9)
+  let stalls = 0
+  for (let i = 0; i < 60 * 21; i++) {
+    s.step()
+    if (s.events.some((e) => e.e === 'overheat')) stalls++
+    s.events.length = 0
+  }
+  assert.equal(stalls, 1)
+  assert.ok(u.stallUntil > s.time)
+  const t = new Sim(data, 'neon_district', 'normal')
+  t.credits = 1e6
+  t.command({ t: 'place', unit: 'sentinel', cx: 3, cy: 6 })
+  t.command({ t: 'place', unit: 'overclock', cx: 4, cy: 6 })
+  t.command({ t: 'place', unit: 'cryo', cx: 3, cy: 5 })
+  for (let i = 0; i < 60 * 41; i++) t.step()
+  assert.equal(t.units[0].stallUntil, 0)
+})
+
+test('공격 속도 상한 +80%: 오라 + 고출력', () => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  s.credits = 1e6
+  s.energy = 50
+  s.command({ t: 'place', unit: 'sentinel', cx: 3, cy: 6 })
+  s.command({ t: 'place', unit: 'overclock', cx: 4, cy: 6 })
+  s.command({ t: 'upgrade', id: s.units[1].id, path: 'A' })
+  assert.ok(s.command({ t: 'place', unit: 'reactor', cx: 5, cy: 5 }))
+  s.step()
+  assert.ok(s.command({ t: 'overdrive', id: s.units[0].id }))
+  assert.ok(Math.abs(s.attackSpeedBonus(s.units[0]) - 0.8) < 1e-9, String(s.attackSpeedBonus(s.units[0])))
+})
+
+test('고출력: 에너지 20, 10초, 대상별 재사용, REACTOR 공급 반경 밖이면 버튼 없음', () => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  s.credits = 1e6
+  s.command({ t: 'place', unit: 'sentinel', cx: 3, cy: 6 })
+  const u = s.units[0]
+  assert.equal(s.overdriveStatus(u).supplier, undefined)
+  assert.ok(s.command({ t: 'place', unit: 'reactor', cx: 4, cy: 5 }))
+  s.energy = 30
+  assert.ok(s.command({ t: 'overdrive', id: u.id }))
+  assert.equal(Math.round(s.energy), 10)
+  assert.equal(s.command({ t: 'overdrive', id: u.id }), false)
+  for (let i = 0; i < 60 * 11; i++) s.step()
+  assert.equal(s.damageBonus(u), 0)
+})
+
+test('REACTOR 에너지 2.0/s, 2번째 REACTOR는 80%, 상한 +25씩', () => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  s.credits = 1e6
+  s.command({ t: 'place', unit: 'reactor', cx: 3, cy: 5 })
+  s.command({ t: 'place', unit: 'reactor', cx: 20, cy: 10 })
+  s.step()
+  assert.ok(Math.abs(s.energyRateNow() - (2 + 1.6)) < 1e-9, String(s.energyRateNow()))
+  assert.equal(s.energyMax, 100)
+})
+
+test('REACTOR C1: 웨이브 종료 +50 CR', () => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  s.credits = 1e6
+  s.command({ t: 'place', unit: 'reactor', cx: 3, cy: 5 })
+  s.command({ t: 'upgrade', id: s.units[0].id, path: 'C' })
+  s.command({ t: 'place', unit: 'arc', cx: 3, cy: 3 })
+  s.command({ t: 'place', unit: 'arc', cx: 4, cy: 3 })
+  s.command({ t: 'wave' })
+  let eco = 0
+  for (let i = 0; i < 60 * 80 && s.wave === 1 && s.busy; i++) {
+    s.step()
+    for (const e of s.events) if (e.e === 'economy') eco += e.credits
+    s.events.length = 0
+  }
+  assert.equal(eco, 50)
+})
+
+test('REACTOR C5 전력 거래: 에너지 50 → 300 CR, 웨이브당 2회', () => {
+  const s = new Sim(data, 'neon_district', 'normal', { unlockT6: true })
+  s.credits = 1e6
+  s.command({ t: 'place', unit: 'reactor', cx: 3, cy: 5 })
+  const r = s.units[0]
+  for (let i = 0; i < 5; i++) s.command({ t: 'upgrade', id: r.id, path: 'C' })
+  s.energy = 100
+  let traded = 0
+  const take = () => {
+    for (const e of s.events) if (e.e === 'economy' && e.source === r.id) traded += e.credits
+    s.events.length = 0
+  }
+  assert.ok(s.command({ t: 'ability', id: r.id, ability: 'trade' }))
+  take()
+  for (let i = 0; i < 70; i++) s.step()
+  s.energy = 100
+  assert.ok(s.command({ t: 'ability', id: r.id, ability: 'trade' }))
+  take()
+  for (let i = 0; i < 70; i++) s.step()
+  s.energy = 100
+  assert.match(s.abilityStatus(r, 'trade').reason!, /이번 웨이브 사용 완료/)
+  assert.equal(s.command({ t: 'ability', id: r.id, ability: 'trade' }), false)
+  take()
+  assert.equal(traded, 600)
+})
+
+test('CRYO A2 취성: 둔화된 적이 받는 운동 피해 +40%', () => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  s.credits = 1e6
+  s.command({ t: 'place', unit: 'cryo', cx: 3, cy: 3 })
+  s.command({ t: 'upgrade', id: s.units[0].id, path: 'A' })
+  s.command({ t: 'upgrade', id: s.units[0].id, path: 'A' })
+  s.command({ t: 'wave' })
+  let e
+  for (let i = 0; i < 60 * 20; i++) {
+    s.step()
+    e = s.enemies.find((x) => x.brittleUntil > s.time && x.slow > 0)
+    if (e) break
+  }
+  assert.ok(e)
+  const hp = e!.hp
+  s.damage(e!, 10, 'kinetic', 0)
+  assert.ok(Math.abs(hp - e!.hp - 14) < 1e-9, String(hp - e!.hp))
 })
 
 if (failed) {

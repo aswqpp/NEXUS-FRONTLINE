@@ -3,6 +3,7 @@
 import { evaluate, fmt } from './depth.ts'
 import { loadData } from './nodeData.ts'
 import { table } from './step-value.ts'
+import { pairValue, supportTable } from './support-value.ts'
 
 const N = Number(process.env.N ?? 40)
 const SEEDS = [1, 2, 3]
@@ -51,9 +52,29 @@ const bands: [string, number, number, number][] = [
   ['C1 은폐', m('C1').stealth, 1.0, 99],
   ['C3 팀 은폐', m('C3').teamStealth, 1.0, 99],
 ]
+// control and support in real waves (balance.md §11): 1.00 = worth its price in extra SENTINELs
+const cryo = supportTable(loadData(), 'cryo').rows
+const reactor = supportTable(loadData(), 'reactor').rows
+const sv = (rows: typeof cryo, prefix: string) => rows.find((r) => r.step.startsWith(prefix))!
+const pair = pairValue(loadData())
+bands.push(
+  ['CRYO T0 (실전 누적 가치)', sv(cryo, 'T0').value, 0.8, 99],
+  ['CRYO A1 한계', sv(cryo, 'A1').marginal, 0.7, 2],
+  ['CRYO A2 한계', sv(cryo, 'A2').marginal, 0.7, 2],
+  ['CRYO A3 한계', sv(cryo, 'A3').marginal, 0.7, 2],
+  ['CRYO A4 한계', sv(cryo, 'A4').marginal, 0.7, 2],
+  ['CRYO B1 한계', sv(cryo, 'B1').marginal, 0.7, 2],
+  ['CRYO B2 한계', sv(cryo, 'B2').marginal, 0.7, 2],
+  ['CRYO B5 한계', sv(cryo, 'B5').marginal, 0.7, 2.5],
+  ['OVERCLOCK + CRYO 짝에서 OVERCLOCK 몫', pair.ovcShare, 0.7, 2],
+  ['REACTOR C1 경제 한계', sv(reactor, 'C1').marginal, 0.9, 3],
+  ['REACTOR C3 경제 한계', sv(reactor, 'C3').marginal, 0.9, 3],
+  ['REACTOR C4 경제 한계', sv(reactor, 'C4').marginal, 0.9, 3],
+)
+console.log(`참고: OVERCLOCK 혼자 ${pair.ovc.toFixed(2)} (과열 때문에 낮음, CRYO와 짝이 전제)`)
 for (const [name, v, lo, hi] of bands) {
   const ok = v >= lo && v <= hi
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.startsWith('RAIL') || name.startsWith('ARC') ? '' : 'SENTINEL '}${name} ${v.toFixed(2)} (기준 ${lo}~${hi === 99 ? '' : hi})`)
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${/^(RAIL|ARC|CRYO|OVER|REACT)/.test(name) ? '' : 'SENTINEL '}${name} ${v.toFixed(2)} (기준 ${lo}~${hi === 99 ? '' : hi})`)
   if (!ok) bad++
 }
 

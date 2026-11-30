@@ -1,0 +1,299 @@
+{
+  "id": "overclock",
+  "name": "OVERCLOCK",
+  "code": "OVC",
+  "role": "support",
+  "cost": 300,
+  "footprint": 1,
+  "base": {
+    "kind": "aura",
+    "damage": 0,
+    "damageType": "energy",
+    "fireInterval": 1,
+    "range": 2,
+    "elevated": false,
+    "detect": false,
+    "auraSpeed": 0.3,
+    "auraRadius": 2,
+    "overheatPeriod": 20,
+    "overheatTime": 3
+  },
+  "summary": "주변 2칸 공격 속도 +30%. 강화받는 유닛은 20초마다 3초 과열(2칸 안 CRYO가 있으면 없음).",
+  "paths": {
+    "A": [
+      {
+        "name": "과전압 조정",
+        "cost": 180,
+        "text": "공격 속도 강화 +30→+40%",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "auraSpeed",
+            "value": 0.4
+          }
+        ]
+      },
+      {
+        "name": "범위 확장",
+        "cost": 300,
+        "text": "반경 2→2.5칸",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "auraRadius",
+            "value": 2.5
+          },
+          {
+            "op": "set",
+            "stat": "range",
+            "value": 2.5
+          }
+        ]
+      },
+      {
+        "name": "MK-II 과급기",
+        "cost": 600,
+        "text": "강화 대상 피해 +20%",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "auraDamage",
+            "value": 0.2
+          }
+        ]
+      },
+      {
+        "name": "폭주 회로",
+        "cost": 1350,
+        "text": "강화 대상이 처치하면 1초간 공격 속도 +30% (상한 적용)",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "frenzy",
+            "value": 0.3
+          }
+        ]
+      },
+      {
+        "name": "APEX 과부하 증폭기",
+        "cost": 3600,
+        "text": "강화 대상 피해 +20→+45%",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "auraDamage",
+            "value": 0.45
+          }
+        ]
+      },
+      {
+        "name": "REDLINE-Ω",
+        "cost": 10500,
+        "text": "능력: 10초간 범위 아군 공격 속도 +50%·피해 +30%·과열 없음, 에너지 30, 재사용 60s",
+        "kind": "새 능력",
+        "effects": [
+          {
+            "op": "ability",
+            "id": "redline",
+            "cooldown": 60,
+            "energy": 30,
+            "params": {
+              "duration": 10
+            }
+          }
+        ]
+      }
+    ],
+    "B": [
+      {
+        "name": "정밀 동기화",
+        "cost": 180,
+        "text": "과열 주기 20→30초",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "overheatPeriod",
+            "value": 30
+          }
+        ]
+      },
+      {
+        "name": "위상 정렬",
+        "cost": 300,
+        "text": "강화 대상 사거리 +10%",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "auraRange",
+            "value": 0.1
+          }
+        ]
+      },
+      {
+        "name": "MK-II 전자 교란기",
+        "cost": 600,
+        "text": "범위 안 적 보호막 재생 정지, 보호막 피해 +20%",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "shieldField",
+            "value": 0.2
+          }
+        ]
+      },
+      {
+        "name": "과열 방출",
+        "cost": 1350,
+        "text": "강화 대상이 과열될 때 1.5칸 폭발 30",
+        "kind": "공격 방식",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "overheatBlast",
+            "value": 30
+          },
+          {
+            "op": "set",
+            "stat": "overheatBlastRadius",
+            "value": 1.5
+          }
+        ]
+      },
+      {
+        "name": "APEX 전자기 교란장",
+        "cost": 3600,
+        "text": "범위 안 적 이동 매초 −3% 누적(최대 −30%), 나가면 초기화",
+        "kind": "공격 방식",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "accumSlow",
+            "value": 0.03
+          },
+          {
+            "op": "set",
+            "stat": "accumMax",
+            "value": 0.3
+          }
+        ]
+      },
+      {
+        "name": "STALL-Ω",
+        "cost": 10500,
+        "text": "능력: 범위 안 전원 4초 정지, 재사용 70s",
+        "kind": "새 능력",
+        "effects": [
+          {
+            "op": "ability",
+            "id": "stall",
+            "cooldown": 70,
+            "energy": 0,
+            "params": {
+              "duration": 4
+            }
+          }
+        ]
+      }
+    ],
+    "C": [
+      {
+        "name": "회생 제동",
+        "cost": 180,
+        "text": "강화 대상 과열 1회당 에너지 +3",
+        "kind": "자원",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "energyPerOverheat",
+            "value": 3
+          }
+        ]
+      },
+      {
+        "name": "출력 분배",
+        "cost": 300,
+        "text": "중첩 계산에서 이 유닛의 강화는 항상 1번째(100%)",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "stackFirst",
+            "value": true
+          }
+        ]
+      },
+      {
+        "name": "MK-II 과열 흡수기",
+        "cost": 600,
+        "text": "범위 안 고출력 유닛 과열 없음, 고출력 비용 −30%",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "overdriveSafe",
+            "value": true
+          },
+          {
+            "op": "set",
+            "stat": "overdriveDiscount",
+            "value": 0.3
+          }
+        ]
+      },
+      {
+        "name": "즉시 냉각",
+        "cost": 1350,
+        "text": "과열 시간 3→1초",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "overheatTime",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "name": "APEX 다중 동기",
+        "cost": 3600,
+        "text": "범위 안 아군 1기당 피해 +4% (최대 +24%)",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "perAllyDamage",
+            "value": 0.04
+          },
+          {
+            "op": "set",
+            "stat": "perAllyMax",
+            "value": 0.24
+          }
+        ]
+      },
+      {
+        "name": "SYNCHRON-Ω",
+        "cost": 10500,
+        "text": "능력: 범위 안 아군 능력 재사용 즉시 초기화, 재사용 90s",
+        "kind": "새 능력",
+        "effects": [
+          {
+            "op": "ability",
+            "id": "synchron",
+            "cooldown": 90,
+            "energy": 0,
+            "params": {}
+          }
+        ]
+      }
+    ]
+  }
+}

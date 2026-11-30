@@ -40,6 +40,7 @@ export interface Preview {
   ok: boolean
   range: number
   supportRange?: boolean
+  footprint?: number
 }
 
 interface Fx {
@@ -231,6 +232,7 @@ export class BattleView {
           this.fx.push({ kind: 'pulse', ttl: 0.35, life: 0.35, a: [ev.x, ev.y, ev.r] })
           break
         case 'burst':
+        case 'discharge':
           this.fx.push({ kind: 'pulse', ttl: 0.2, life: 0.2, a: [ev.x, ev.y, ev.r] })
           break
         case 'shot':
@@ -266,21 +268,23 @@ export class BattleView {
     const g = this.overlay
     g.clear()
     const sel = this.selected !== null ? this.sim.units.find((u) => u.id === this.selected) : undefined
-    if (sel) this.rangeCircle(g, sel.x, sel.y, sel.def.base.range, px, sel.def.role !== 'attack')
+    if (sel) this.rangeCircle(g, sel.x, sel.y, this.sim.range(sel), px, sel.def.role !== 'attack')
     const p = this.preview
     if (p) {
-      const x = p.cx + 0.5
-      const y = p.cy + 0.5
+      const f = p.footprint ?? 1
+      const x = p.cx + f / 2
+      const y = p.cy + f / 2
       if (p.ok) {
         this.rangeCircle(g, x, y, p.range, px, !!p.supportRange)
-        g.rect(p.cx, p.cy, 1, 1).stroke({ width: px * 1.5, color: hex(C.cyan) })
+        g.rect(p.cx, p.cy, f, f).stroke({ width: px * 1.5, color: hex(C.cyan) })
       } else {
         // cannot place: red outline + 45° hatch (+ reason text in the DOM)
-        g.rect(p.cx, p.cy, 1, 1).stroke({ width: px * 1.5, color: hex(C.red) })
-        for (let k = 1; k < 6; k++) {
+        g.rect(p.cx, p.cy, f, f).stroke({ width: px * 1.5, color: hex(C.red) })
+        for (let k = 1; k < 12 * f; k++) {
           const t = k / 6
-          g.moveTo(p.cx + t, p.cy).lineTo(p.cx, p.cy + t)
-          g.moveTo(p.cx + 1, p.cy + t).lineTo(p.cx + t, p.cy + 1)
+          const a = Math.min(t, f)
+          const b2 = Math.max(0, t - f)
+          g.moveTo(p.cx + a, p.cy + b2).lineTo(p.cx + b2, p.cy + a)
         }
         g.stroke({ width: px, color: hex(C.red), alpha: 0.8 })
       }
@@ -315,7 +319,7 @@ export class BattleView {
     if (p) {
       const def = this.sim.data.units.get(p.unit)
       if (def) {
-        this.drawUnitShape(g, def.id, p.cx + 0.5, p.cy + 0.5, -Math.PI / 2, px, 0, p.ok ? 0.85 : 0.45)
+        this.drawUnitShape(g, def.id, p.cx + def.footprint / 2, p.cy + def.footprint / 2, -Math.PI / 2, px, 0, p.ok ? 0.85 : 0.45)
       }
     }
     // ARC C5 bridges: thin static lines between linked units
@@ -405,13 +409,27 @@ export class BattleView {
   private drawUnit(g: Graphics, u: Unit, px: number, selected: boolean) {
     const recoil = u.fired < 7 ? (7 - u.fired) * 0.006 : 0
     this.drawUnitShape(g, u.def.id, u.x, u.y, u.angle, px, recoil, 1, u.levels)
+    const now = this.sim.time
+    if (u.stallUntil > now) {
+      // overheated: three short heat lines above the unit (shape, not colour alone)
+      for (const dx of [-0.15, 0, 0.15]) g.moveTo(u.x + dx, u.y - 0.42).lineTo(u.x + dx + 0.05, u.y - 0.58)
+      g.stroke({ width: px * 1.5, color: hex(C.text2) })
+    }
+    if (u.odUntil > now) {
+      // overdrive: cyan corner ticks under the unit
+      const r = 0.48
+      g.moveTo(u.x - r, u.y + r - 0.12).lineTo(u.x - r, u.y + r).lineTo(u.x - r + 0.12, u.y + r)
+      g.moveTo(u.x + r - 0.12, u.y + r).lineTo(u.x + r, u.y + r).lineTo(u.x + r, u.y + r - 0.12)
+      g.stroke({ width: px * 2, color: hex(C.cyan) })
+    }
     if (selected) {
       // corner brackets, not a full coloured border (2-5)
       const k = 0.18
+      const f = u.def.footprint
       const x0 = u.cx + 0.02
       const y0 = u.cy + 0.02
-      const x1 = u.cx + 0.98
-      const y1 = u.cy + 0.98
+      const x1 = u.cx + f - 0.02
+      const y1 = u.cy + f - 0.02
       g.moveTo(x0, y0 + k).lineTo(x0, y0).lineTo(x0 + k, y0)
       g.moveTo(x1 - k, y0).lineTo(x1, y0).lineTo(x1, y0 + k)
       g.moveTo(x1, y1 - k).lineTo(x1, y1).lineTo(x1 - k, y1)
@@ -433,6 +451,29 @@ export class BattleView {
       x0 + c, y0, x1 - c, y0, x1, y0 + c, x1, y1 - c, x1 - c, y1, x0 + c, y1, x0, y1 - c, x0, y0 + c,
     ]
     const fill = (pts: number[], color: string) => g.poly(pts).fill({ color: hex(color), alpha }).stroke({ width: px, color: hex(MAT.frame.seam), alpha })
+    if (id === 'reactor') {
+      // 2x2 trailer generator: chassis, tow hitch (original equipment), engine block, exhaust, core window
+      fill(ch(x - 0.85, y - 0.7, x + 0.85, y + 0.7, 0.12), MAT.frame.base)
+      fill(ch(x - 0.98, y - 0.1, x - 0.85, y + 0.1, 0.03), MAT.gun.base)
+      fill(ch(x - 0.6, y - 0.5, x + 0.3, y + 0.5, 0.08), MAT.hull.base)
+      for (const yy of [-0.3, -0.15, 0, 0.15, 0.3]) g.rect(x - 0.5, y + yy - 0.01, 0.7, 0.02).fill({ color: hex(MAT.hull.shadow), alpha })
+      fill(ch(x + 0.42, y - 0.5, x + 0.72, y - 0.2, 0.05), MAT.gun.base)
+      if (lv[0] >= 3) fill(ch(x + 0.42, y + 0.15, x + 0.72, y + 0.45, 0.05), MAT.gun.light)
+      if (lv[1] >= 3) for (const yy of [-0.62, 0.62]) fill(ch(x - 0.5, y + yy - 0.06, x + 0.2, y + yy + 0.06, 0.03), MAT.gun.light)
+      if (lv[2] >= 3) fill(ch(x + 0.4, y - 0.12, x + 0.8, y + 0.12, 0.03), MAT.hull.light)
+      g.rect(x - 0.22, y - 0.1, 0.2, 0.2).fill({ color: hex(C.cyan), alpha })
+      return
+    }
+    if (id === 'overclock') {
+      // stepped capacitor bank, no turret
+      fill(ch(x - 0.36, y - 0.3, x + 0.36, y + 0.3, 0.06), MAT.frame.base)
+      for (const [k, w] of [[0, 0.28], [1, 0.2], [2, 0.12]] as const) fill(ch(x - w, y - 0.24 + k * 0.04, x + w, y + 0.24 - k * 0.04, 0.03), k === 0 ? MAT.hull.shadow : MAT.hull.base)
+      if (lv[0] >= 3) for (const xx of [-0.3, 0.3]) fill(ch(x + xx - 0.05, y - 0.38, x + xx + 0.05, y - 0.28, 0.02), MAT.gun.light)
+      if (lv[1] >= 3) g.rect(x - 0.01, y - 0.48, 0.02, 0.2).fill({ color: hex(MAT.gun.light), alpha })
+      if (lv[2] >= 3) for (const xx of [-0.2, 0, 0.2]) g.rect(x + xx - 0.015, y + 0.3, 0.03, 0.12).fill({ color: hex(MAT.hull.light), alpha })
+      g.rect(x - 0.05, y - 0.05, 0.1, 0.1).fill({ color: hex(C.cyan), alpha })
+      return
+    }
     // fixed base
     const base = ch(x - 0.38, y - 0.3, x + 0.38, y + 0.3, 0.08)
     fill(base, MAT.frame.base)

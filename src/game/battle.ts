@@ -108,6 +108,7 @@ export class Battle {
       </div>
       <div class="hud-group hud-c">
         <div class="stat"><span class="lbl">CREDITS</span><b id="h-cr" class="big"></b></div>
+        <div class="stat"><span class="lbl">ENERGY</span><b id="h-en"></b></div>
         <div class="stat"><span class="lbl">NEXT</span><b id="h-next" class="dim"></b></div>
       </div>
       <div class="hud-r">
@@ -116,7 +117,7 @@ export class Battle {
         <button class="btn sq" id="b-pause" aria-label="일시정지">${ICON.pause}</button>
       </div>`
     this.root.append(hud)
-    for (const id of ['h-wave', 'h-core', 'h-corebar', 'h-cr', 'h-next', 'b-wave', 'b-speed', 'b-pause'])
+    for (const id of ['h-wave', 'h-core', 'h-corebar', 'h-cr', 'h-en', 'h-next', 'b-wave', 'b-speed', 'b-pause'])
       this.hud[id] = hud.querySelector(`#${id}`)!
     this.hud['b-wave'].addEventListener('click', () => {
       if (this.cmd({ t: 'wave' })) this.update(true)
@@ -235,6 +236,7 @@ export class Battle {
     ;(this.hud['h-corebar'].firstElementChild as HTMLElement).style.width = `${(100 * s.core) / s.coreMax}%`
     set('h-cr', String(s.credits))
     set('h-next', s.wave < s.totalWaves ? `+${s.expectedIncome()}` : '—')
+    set('h-en', `${Math.floor(s.energy)} / ${s.energyMax}`)
     const wb = this.hud['b-wave'] as HTMLButtonElement
     wb.disabled = !s.canStartWave
     set('b-wave', s.wave >= s.totalWaves ? '마지막 웨이브' : s.canStartWave ? (s.busy ? '다음 웨이브' : '웨이브 시작') : '진행 중')
@@ -288,22 +290,24 @@ export class Battle {
       if (b.kind === 'rail') stats.push(['관통', `${b.pierce}`])
       if (b.kind === 'chain') stats.push(['연쇄', `${b.chain}회`])
     }
-    const tags: string[] = [b.elevated ? '높이 있음' : '높이 없음']
+    const tags: string[] = [b.elevated ? '높이 있음' : u.buffs.elevated ? '높이(공유)' : '높이 없음']
     if (b.armorPen > 0) tags.push(`장갑 관통 ${Math.round(b.armorPen * 100)}%`)
     if (sim.detects(u)) tags.push(b.detect ? '은폐 탐지' : '은폐 탐지(공유)')
     const tier = sim.tier(u)
     const armed = this.sellArmed?.id === u.id
     const value = sim.sellValue(u)
     const hasPaths = u.def.paths.A.length + u.def.paths.B.length + u.def.paths.C.length > 0
-    const BUFF_LABEL: Record<string, string> = { range: '사거리', attackSpeed: '공격 속도', damage: '피해', cooldown: '재사용' }
+    const BUFF_LABEL: Record<string, string> = { range: '사거리', attackSpeed: '공격 속도', damage: '피해', cooldown: '재사용', bonusElectric: '전기 추가', chill: '냉각 탄', elevated: '고가 공격' }
     const buffs = u.buffs.list
-      .filter((e) => e.type !== 'detect')
+      .filter((e) => e.type !== 'detect' && e.type !== 'elevated')
       .map((e) => {
         const src = sim.units.find((x) => x.id === e.src)
         const who = src ? `${src.def.code}-${String(src.id).padStart(2, '0')}` : ''
         const part = e.weight === 1 ? '' : e.weight === 0 ? ', 4번째 이후 무시' : `, ${STACK_NTH[e.weight] ?? ''} ${Math.round(e.weight * 100)}% 적용`
-        return `${BUFF_LABEL[e.type]} +${Math.round(e.value * e.weight * 100)}% (${who}${part})`
+        return `${BUFF_LABEL[e.type] ?? e.type} +${Math.round(e.value * e.weight * 100)}% (${who}${part})`
       })
+    if (u.odUntil > sim.time) buffs.push(`고출력 공격 속도 +${Math.round(u.odSpeed * 100)}% · 피해 +${Math.round(u.odDamage * 100)}%`)
+    if (sim.attackSpeedBonus(u) >= 0.8 - 1e-9) buffs.push('공격 속도 상한 +80% 도달')
     this.sel.innerHTML = `<div class="body">
       <div class="sel-l">
         <div class="sel-name"><h2>${u.def.name}</h2><span class="lbl">TIER ${tier} · ${TIER_NAME[tier]}</span></div>
@@ -313,6 +317,7 @@ export class Battle {
       </div>
       <div class="sel-m">${hasPaths ? (['A', 'B', 'C'] as PathId[]).map((p) => `<button class="up" data-path="${p}"></button>`).join('') : `<span class="lbl">${u.def.code} · ${ROLE_LABEL[u.def.role]}</span><p>${u.def.summary}</p>`}</div>
       <div class="sel-r">
+        <div class="acts"></div>
         <div class="kv"><div><span class="lbl">누적 피해</span><b data-live="dmg"></b></div><div><span class="lbl">처치</span><b data-live="kills"></b></div></div>
         <button class="btn sell${armed ? ' armed' : ''}" data-sell>${armed ? `판매 확정 +${value}` : `판매 +${value}`}</button>
       </div>
@@ -382,6 +387,38 @@ export class Battle {
     if (d) d.textContent = Math.round(u.damage).toLocaleString('en-US')
     if (k) k.textContent = String(u.kills)
     this.sel.querySelectorAll<HTMLButtonElement>('.up').forEach((b) => this.renderUpgradeRow(b, u))
+    this.renderActions(u)
+  }
+
+  private actSig = ''
+  /** Right column: overdrive (REACTOR synergy) and bought abilities, with live state. */
+  private renderActions(u: Unit) {
+    const box = this.sel.querySelector<HTMLElement>('.acts')
+    if (!box) return
+    const sim = this.sim
+    const acts: { key: string; label: string; ok: boolean; why: string }[] = []
+    const od = sim.overdriveStatus(u)
+    if (od.supplier) acts.push({ key: 'od', label: `고출력 · ${od.cost} EN`, ok: od.ok, why: od.reason ?? '10초 공격 속도·피해 상승' })
+    for (const a of sim.abilitiesOf(u)) {
+      const st = sim.abilityStatus(u, a.id)
+      const label = a.id === 'trade' ? `전력 거래 · ${a.energy} EN → ${a.params.credits} CR` : a.id
+      acts.push({ key: `ab:${a.id}`, label, ok: st.ok, why: st.reason ?? `웨이브당 ${a.params.perWave ?? '∞'}회` })
+    }
+    const sig = acts.map((a) => `${a.key}|${a.ok}|${a.why}|${a.label}`).join(';')
+    if (sig === this.actSig && box.childElementCount === acts.length) return
+    this.actSig = sig
+    box.innerHTML = acts
+      .map((a) => `<button class="btn act" data-act="${a.key}" ${a.ok ? '' : 'disabled'}><span>${a.label}</span><small>${a.why}</small></button>`)
+      .join('')
+    box.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const k = b.dataset.act!
+        if (k === 'od') this.cmd({ t: 'overdrive', id: u.id })
+        else this.cmd({ t: 'ability', id: u.id, ability: k.slice(3) })
+        this.actSig = ''
+        this.renderSelection()
+      }),
+    )
   }
 
   // ------------------------------------------------------------------ placement
@@ -409,7 +446,7 @@ export class Battle {
     p.has = true
     const def = this.data.units.get(p.unit)!
     const v = this.sim.canPlace(p.unit, cx, cy)
-    this.view.preview = { unit: p.unit, cx, cy, ok: v.ok, range: def.base.range, supportRange: def.role !== 'attack' }
+    this.view.preview = { unit: p.unit, cx, cy, ok: v.ok, range: def.base.range, supportRange: def.role !== 'attack', footprint: def.footprint }
   }
 
   private tryPlace(): boolean {
@@ -735,6 +772,16 @@ function drawUnitIcon(cv: HTMLCanvasElement, def: UnitDef) {
     ctx.rotate(Math.PI / 4)
     poly(ch(-0.24, -0.24, 0.24, 0.24, 0.08), MAT.frame.light)
     poly(ch(-0.16, -0.16, 0.16, 0.16, 0.05), MAT.hull.base)
+  } else if (def.id === 'overclock') {
+    ctx.rotate(Math.PI / 4)
+    poly(ch(-0.28, -0.24, 0.28, 0.24, 0.03), MAT.hull.shadow)
+    poly(ch(-0.2, -0.2, 0.2, 0.2, 0.03), MAT.hull.base)
+    poly(ch(-0.12, -0.16, 0.12, 0.16, 0.03), MAT.hull.light)
+  } else if (def.id === 'reactor') {
+    ctx.rotate(Math.PI / 4)
+    poly(ch(-0.46, -0.36, 0.42, 0.36, 0.06), MAT.frame.base)
+    poly(ch(-0.3, -0.26, 0.16, 0.26, 0.04), MAT.hull.base)
+    poly(ch(0.22, -0.26, 0.38, -0.1, 0.02), MAT.gun.base)
   } else {
     ctx.rotate(Math.PI / 4)
     poly(ch(-0.3, -0.2, 0.3, 0.2, 0.04), MAT.hull.base)

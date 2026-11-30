@@ -18,6 +18,8 @@ export type Command =
   | { t: 'wave' }
   | { t: 'priority'; id: number; p: Priority }
   | { t: 'upgrade'; id: number; path: PathId }
+  | { t: 'overdrive'; id: number }
+  | { t: 'ability'; id: number; ability: string }
 
 export interface LoggedCommand {
   tick: number
@@ -51,6 +53,28 @@ export interface Unit {
   cmdBonus: number
   focusId: number
   focusStacks: number
+  /** overheat (OVERCLOCK) */
+  heat: number
+  heatSources: number[]
+  stallUntil: number
+  /** overdrive (REACTOR) */
+  odUntil: number
+  odReady: number
+  odSpeed: number
+  odDamage: number
+  odEnergy: boolean
+  odSupplier: number
+  frenzyUntil: number
+  dischargeT: number
+  abilityUses: Record<string, number>
+  abilityReady: Record<string, number>
+}
+
+export interface AbilityDef {
+  id: string
+  cooldown: number
+  energy: number
+  params: Record<string, number>
 }
 
 export interface BuffEntry {
@@ -67,12 +91,13 @@ export interface Buffs {
   damage: number
   cooldown: number
   bonusElectric: number
+  chill: number
   detect: boolean
   elevated: boolean
   list: BuffEntry[]
 }
 
-const NO_BUFFS: Buffs = { range: 0, attackSpeed: 0, damage: 0, cooldown: 0, bonusElectric: 0, detect: false, elevated: false, list: [] }
+const NO_BUFFS: Buffs = { range: 0, attackSpeed: 0, damage: 0, cooldown: 0, bonusElectric: 0, chill: 0, detect: false, elevated: false, list: [] }
 const STACK_WEIGHTS = [1, 0.6, 0.3]
 export const ATTACK_SPEED_CAP = 0.8
 
@@ -115,6 +140,12 @@ export interface Enemy {
   revealUntil: number
   vulnUntil: number
   vuln: number
+  brittleUntil: number
+  brittle: number
+  chillCount: number
+  freezeReadyAt: number
+  accum: number
+  inField: number
   alive: boolean
 }
 
@@ -146,6 +177,10 @@ export type SimEvent =
   | { e: 'placed'; unit: number }
   | { e: 'sold'; unit: number; refund: number }
   | { e: 'upgraded'; unit: number; path: PathId; level: number; tier: number }
+  | { e: 'overheat'; unit: number }
+  | { e: 'overdrive'; unit: number }
+  | { e: 'discharge'; x: number; y: number; r: number }
+  | { e: 'economy'; credits: number; source: number }
   | { e: 'end'; won: boolean }
 
 interface ActiveWave {
@@ -166,6 +201,15 @@ export interface WaveStat {
   kills: number
 }
 
+/** Per-enemy status fields, all starting at zero. One place, so tests and spawns cannot drift. */
+export function enemyStatus() {
+  return {
+    lastHit: -99, slow: 0, slowUntil: 0, markUntil: 0, markBonus: 0, markSpread: 0, rootUntil: 0, rootReadyAt: 0,
+    shredUntil: 0, shred: 0, dotUntil: 0, dotDps: 0, dotSrc: 0, dotBurst: 0, dotBurstRadius: 0, revealUntil: 0,
+    vulnUntil: 0, vuln: 0, brittleUntil: 0, brittle: 0, chillCount: 0, freezeReadyAt: 0, accum: 0, inField: 0,
+  }
+}
+
 const SHIELD_COEF: Record<DamageType, number> = { kinetic: 1, energy: 0.25, electric: 2, explosive: 1 }
 
 export class Sim {
@@ -182,15 +226,18 @@ export class Sim {
   readonly coreMax: number
   /** number of waves started */
   wave = 0
-  /** energy (07장): nodes and REACTOR produce, abilities spend. Not shown until something can spend it. */
+  /** energy (07장): nodes and REACTOR produce, overdrive and abilities spend */
   energy = 20
   energyMax = 50
+  private creditFrac = 0
   units: Unit[] = []
   enemies: Enemy[] = []
   projectiles: Projectile[] = []
   events: SimEvent[] = []
   readonly log: LoggedCommand[] = []
   readonly stats: WaveStat[] = []
+  /** ids of enemies that reached the core (cleared only by tools that read it) */
+  readonly leakedIds = new Set<number>()
   /** damage taken by the core, per enemy id */
   readonly coreHitsBy = new Map<string, number>()
 
@@ -276,13 +323,22 @@ export class Sim {
     return id ? this.units.find((u) => u.id === id) : undefined
   }
 
+  /** Cells a unit covers: 1x1, or 2x2 with (cx, cy) as the top-left (REACTOR). */
+  footprintCells(footprint: number, cx: number, cy: number): [number, number][] {
+    const out: [number, number][] = []
+    for (let dy = 0; dy < footprint; dy++) for (let dx = 0; dx < footprint; dx++) out.push([cx + dx, cy + dy])
+    return out
+  }
+
   canPlace(unitId: string, cx: number, cy: number): { ok: boolean; reason?: string } {
     const def = this.data.units.get(unitId)
     if (!def) return { ok: false, reason: '알 수 없는 유닛' }
-    const c = this.map.cell(cx, cy)
-    if (c < 0) return { ok: false, reason: '설치 불가: 맵 밖' }
-    if (c !== CELL_GROUND) return { ok: false, reason: ['', '설치 불가: 경로 위', '설치 불가: 건물', '설치 불가: 변전소'][c] }
-    if (this.occupied[cy * this.map.cols + cx]) return { ok: false, reason: '설치 불가: 다른 유닛' }
+    for (const [x, y] of this.footprintCells(def.footprint, cx, cy)) {
+      const c = this.map.cell(x, y)
+      if (c < 0) return { ok: false, reason: '설치 불가: 맵 밖' }
+      if (c !== CELL_GROUND) return { ok: false, reason: ['', '설치 불가: 경로 위', '설치 불가: 건물', '설치 불가: 변전소'][c] }
+      if (this.occupied[y * this.map.cols + x]) return { ok: false, reason: '설치 불가: 다른 유닛' }
+    }
     if (this.credits < def.cost) return { ok: false, reason: `크레딧 부족 (−${def.cost - this.credits})` }
     if (this.state === 'won' || this.state === 'lost') return { ok: false, reason: '전투 종료' }
     return { ok: true }
@@ -309,8 +365,8 @@ export class Sim {
           def,
           cx: cmd.cx,
           cy: cmd.cy,
-          x: cmd.cx + 0.5,
-          y: cmd.cy + 0.5,
+          x: cmd.cx + def.footprint / 2,
+          y: cmd.cy + def.footprint / 2,
           cooldown: 0,
           angle: -Math.PI / 2,
           priority: 'first',
@@ -326,10 +382,23 @@ export class Sim {
           cmdBonus: 0,
           focusId: 0,
           focusStacks: 0,
+          heat: 0,
+          heatSources: [],
+          stallUntil: 0,
+          odUntil: 0,
+          odReady: 0,
+          odSpeed: 0,
+          odDamage: 0,
+          odEnergy: false,
+          odSupplier: 0,
+          frenzyUntil: 0,
+          dischargeT: 0,
+          abilityUses: {},
+          abilityReady: {},
         }
         this.credits -= def.cost
         this.units.push(u)
-        this.occupied[cmd.cy * this.map.cols + cmd.cx] = u.id
+        for (const [x, y] of this.footprintCells(def.footprint, cmd.cx, cmd.cy)) this.occupied[y * this.map.cols + x] = u.id
         this.events.push({ e: 'placed', unit: u.id })
         this.buffsDirty = true
         return true
@@ -341,7 +410,7 @@ export class Sim {
         const refund = this.sellValue(u)
         this.credits += refund
         this.units.splice(i, 1)
-        this.occupied[u.cy * this.map.cols + u.cx] = 0
+        for (const [x, y] of this.footprintCells(u.def.footprint, u.cx, u.cy)) this.occupied[y * this.map.cols + x] = 0
         this.events.push({ e: 'sold', unit: u.id, refund })
         this.buffsDirty = true
         return true
@@ -364,6 +433,40 @@ export class Sim {
         this.applyStats(u)
         this.buffsDirty = true
         this.events.push({ e: 'upgraded', unit: u.id, path: cmd.path, level: u.levels[i], tier: this.tier(u) })
+        return true
+      }
+      case 'overdrive': {
+        const u = this.units.find((x) => x.id === cmd.id)
+        if (!u || this.state === 'won' || this.state === 'lost') return false
+        const o = this.overdriveStatus(u)
+        if (!o.ok || !o.supplier) return false
+        const sup = o.supplier.stats
+        const now = this.time
+        const hub = this.hubFor(u)
+        this.energy -= o.cost
+        u.odUntil = now + sup.odTime
+        u.odSpeed = sup.odSpeed
+        u.odDamage = sup.odDamage + (hub ? hub.stats.hubOdDamage : 0)
+        u.odEnergy = sup.odToEnergy
+        if (sup.odToEnergy) u.odDamage += sup.odEnergyBonus
+        u.odSupplier = o.supplier.id
+        u.odReady = u.odUntil + sup.odCooldown * (hub ? hub.stats.hubOdCooldownMul : 1)
+        this.events.push({ e: 'overdrive', unit: u.id })
+        return true
+      }
+      case 'ability': {
+        const u = this.units.find((x) => x.id === cmd.id)
+        if (!u || this.state === 'won' || this.state === 'lost') return false
+        const st = this.abilityStatus(u, cmd.ability)
+        if (!st.ok || !st.def) return false
+        const a = st.def
+        if (a.id === 'trade') {
+          this.energy -= a.energy
+          this.credits += a.params.credits ?? 0
+          u.abilityUses[a.id] = (u.abilityUses[a.id] ?? 0) + 1
+          this.events.push({ e: 'economy', credits: a.params.credits ?? 0, source: u.id })
+        } else return false
+        u.abilityReady[a.id] = this.time + a.cooldown * (1 - Math.min(0.9, u.buffs.cooldown))
         return true
       }
       case 'wave': {
@@ -416,9 +519,57 @@ export class Sim {
     u.stats = st
   }
 
-  /** Auras this unit gives, from its bought steps. */
+  /** Abilities from bought steps. Only implemented ids are offered (00장: everything shown works). */
+  static readonly IMPLEMENTED_ABILITIES = new Set(['trade'])
+
+  abilitiesOf(u: Unit): AbilityDef[] {
+    const out: AbilityDef[] = []
+    PATHS.forEach((p, i) => {
+      for (let k = 0; k < u.levels[i]; k++)
+        for (const ef of u.def.paths[p][k].effects) if (ef.op === 'ability' && Sim.IMPLEMENTED_ABILITIES.has(ef.id)) out.push(ef)
+    })
+    return out
+  }
+
+  abilityStatus(u: Unit, id: string): { ok: boolean; def?: AbilityDef; reason?: string; readyIn?: number } {
+    const def = this.abilitiesOf(u).find((a) => a.id === id)
+    if (!def) return { ok: false, reason: '능력 없음' }
+    const left = (u.abilityReady[id] ?? 0) - this.time
+    if (left > 0) return { ok: false, def, reason: `재사용 ${Math.ceil(left)}s`, readyIn: left }
+    if (def.params.perWave && (u.abilityUses[id] ?? 0) >= def.params.perWave) return { ok: false, def, reason: '이번 웨이브 사용 완료' }
+    if (this.energy < def.energy) return { ok: false, def, reason: `에너지 부족 (−${Math.ceil(def.energy - this.energy)})` }
+    return { ok: true, def }
+  }
+
+  /** REACTOR + attack unit synergy (06장): who can supply overdrive to this unit, and at what cost. */
+  overdriveStatus(u: Unit): { ok: boolean; supplier?: Unit; cost: number; reason?: string } {
+    if (u.def.role !== 'attack') return { ok: false, cost: 0 }
+    let sup: Unit | undefined
+    for (const r of this.units)
+      if (r.def.base.kind === 'reactor' && Math.hypot(r.x - u.x, r.y - u.y) <= r.stats.supplyRadius + 1e-6)
+        if (!sup || r.stats.odSpeed + r.stats.odDamage > sup.stats.odSpeed + sup.stats.odDamage) sup = r
+    if (!sup) return { ok: false, cost: 0 }
+    const discount = Math.max(0, ...this.units.filter((o) => o.stats.overdriveDiscount > 0 && Math.hypot(o.x - u.x, o.y - u.y) <= o.stats.auraRadius).map((o) => o.stats.overdriveDiscount))
+    const cost = Math.round(sup.stats.odCost * (1 - discount))
+    if (u.odUntil > this.time) return { ok: false, supplier: sup, cost, reason: `고출력 중 ${Math.ceil(u.odUntil - this.time)}s` }
+    if (u.odReady > this.time) return { ok: false, supplier: sup, cost, reason: `냉각 ${Math.ceil(u.odReady - this.time)}s` }
+    if (this.energy < cost) return { ok: false, supplier: sup, cost, reason: `에너지 부족 (−${Math.ceil(cost - this.energy)})` }
+    return { ok: true, supplier: sup, cost }
+  }
+
+  /** CRYO C5 hub covering this unit, if any. */
+  private hubFor(u: Unit): Unit | undefined {
+    return this.units.find((c) => c.stats.hubRadius > 0 && Math.hypot(c.x - u.x, c.y - u.y) <= c.stats.hubRadius)
+  }
+
+  /** Auras this unit gives: base auras (OVERCLOCK) plus bought steps. */
   private aurasOf(u: Unit) {
-    const out: { buff: BuffType; value: number; radius: number; filter?: DamageType }[] = []
+    const out: { buff: BuffType; value: number; radius: number; filter?: DamageType; perAlly?: boolean }[] = []
+    const s = u.stats
+    if (s.auraSpeed > 0) out.push({ buff: 'attackSpeed', value: s.auraSpeed, radius: s.auraRadius })
+    if (s.auraDamage > 0) out.push({ buff: 'damage', value: s.auraDamage, radius: s.auraRadius })
+    if (s.auraRange > 0) out.push({ buff: 'range', value: s.auraRange, radius: s.auraRadius })
+    if (s.perAllyDamage > 0) out.push({ buff: 'damage', value: 0, radius: s.auraRadius, perAlly: true })
     PATHS.forEach((p, i) => {
       for (let k = 0; k < u.levels[i]; k++) for (const ef of u.def.paths[p][k].effects) if (ef.op === 'aura') out.push(ef)
     })
@@ -429,20 +580,34 @@ export class Sim {
   private recomputeBuffs() {
     this.buffsDirty = false
     const auras = this.units.map((u) => ({ u, a: this.aurasOf(u) })).filter((x) => x.a.length)
+    // OVERCLOCK C5: allies in its radius, for the per-ally damage aura
+    const alliesNear = (src: Unit, r: number) => this.units.filter((o) => o !== src && Math.hypot(o.x - src.x, o.y - src.y) <= r + 1e-6).length
     for (const u of this.units) {
-      const entries: BuffEntry[] = []
+      // one entry per (source, type): a source's own auras of one kind add up before stacking
+      const bySrc = new Map<string, BuffEntry>()
+      const first = new Set<number>()
+      const heat: number[] = []
       for (const { u: src, a } of auras) {
         if (src === u) continue
         const d = Math.hypot(src.x - u.x, src.y - u.y)
         for (const au of a) {
           if (d > au.radius + 1e-6) continue
           if (au.filter && au.filter !== u.stats.damageType) continue
-          entries.push({ type: au.buff, value: au.value, weight: 0, src: src.id })
+          const value = au.perAlly ? Math.min(src.stats.perAllyMax, src.stats.perAllyDamage * alliesNear(src, au.radius)) : au.value
+          const key = `${src.id}:${au.buff}`
+          const cur = bySrc.get(key)
+          if (cur) cur.value += value
+          else bySrc.set(key, { type: au.buff, value, weight: 0, src: src.id })
+          if (src.stats.stackFirst) first.add(src.id)
+          if (au.buff === 'attackSpeed' && src.stats.overheatPeriod > 0 && !heat.includes(src.id)) heat.push(src.id)
         }
       }
-      const b: Buffs = { range: 0, attackSpeed: 0, damage: 0, cooldown: 0, bonusElectric: 0, detect: false, elevated: false, list: entries }
-      for (const type of ['range', 'attackSpeed', 'damage', 'cooldown', 'bonusElectric'] as const) {
-        const list = entries.filter((e) => e.type === type).sort((x, y) => y.value - x.value || x.src - y.src)
+      const entries = [...bySrc.values()]
+      u.heatSources = u.def.role === 'attack' ? heat : []
+      const b: Buffs = { range: 0, attackSpeed: 0, damage: 0, cooldown: 0, bonusElectric: 0, chill: 0, detect: false, elevated: false, list: entries }
+      for (const type of ['range', 'attackSpeed', 'damage', 'cooldown', 'bonusElectric', 'chill'] as const) {
+        // OVERCLOCK C2 (stackFirst) sources are always counted first, then by size
+        const list = entries.filter((e) => e.type === type).sort((x, y) => (first.has(y.src) ? 1 : 0) - (first.has(x.src) ? 1 : 0) || y.value - x.value || x.src - y.src)
         list.forEach((e, k) => {
           e.weight = STACK_WEIGHTS[k] ?? 0
           b[type] += e.value * e.weight
@@ -460,8 +625,30 @@ export class Sim {
     return u.stats.range * (1 + u.buffs.range)
   }
 
+  /** Attack speed from auras, overdrive and frenzy together, capped at +80% (06장). */
+  attackSpeedBonus(u: Unit): number {
+    const now = this.time
+    let a = u.buffs.attackSpeed
+    if (u.odUntil > now) a += u.odSpeed
+    if (u.frenzyUntil > now) a += this.frenzyOf(u)
+    return Math.min(ATTACK_SPEED_CAP, a)
+  }
+
   interval(u: Unit): number {
-    return u.stats.fireInterval / (1 + u.buffs.attackSpeed)
+    return u.stats.fireInterval / (1 + this.attackSpeedBonus(u))
+  }
+
+  damageBonus(u: Unit): number {
+    return u.buffs.damage + (u.odUntil > this.time ? u.odDamage : 0)
+  }
+
+  private frenzyOf(u: Unit): number {
+    let f = 0
+    for (const id of u.heatSources) {
+      const src = this.units.find((x) => x.id === id)
+      if (src) f = Math.max(f, src.stats.frenzy)
+    }
+    return f
   }
 
   detects(u: Unit): boolean {
@@ -470,6 +657,69 @@ export class Sim {
 
   elevatedFor(u: Unit): boolean {
     return u.stats.elevated || u.buffs.elevated
+  }
+
+  /** CRYO B3 frost zones and OVERCLOCK fields (B3 shield, B5 accumulating slow). */
+  private zones: { x: number; y: number; r: number; until: number; slow: number }[] = []
+  private fields: { x: number; y: number; r: number; shield: number; accumRate: number; accumMax: number }[] = []
+  private overflowThisWave = 0
+
+  private recomputeFields() {
+    this.fields = this.units
+      .filter((u) => u.def.base.kind === 'aura' && (u.stats.shieldField > 0 || u.stats.accumSlow > 0))
+      .map((u) => ({ x: u.x, y: u.y, r: u.stats.auraRadius, shield: u.stats.shieldField, accumRate: u.stats.accumSlow, accumMax: u.stats.accumMax }))
+  }
+
+  /** Economy units by placement order (07장): 1st 100%, 2nd 80%, 3rd 60%, 4th+ 40%. */
+  econShare(u: Unit): number {
+    const order = this.units.filter((x) => x.def.base.kind === 'reactor').sort((a, b) => a.id - b.id).indexOf(u)
+    return [1, 0.8, 0.6][order] ?? 0.4
+  }
+
+  /** Energy produced per second right now (HUD and tests). */
+  energyRateNow(): number {
+    let rate = 0
+    for (const [nx, ny] of this.map.def.energyNodes)
+      if (this.units.some((u) => Math.abs(u.x - nx) <= 1.01 + (u.def.footprint - 1) / 2 && Math.abs(u.y - ny) <= 1.01 + (u.def.footprint - 1) / 2)) rate += 0.3
+    for (const u of this.units) {
+      if (u.def.base.kind !== 'reactor' || u.stallUntil > this.time) continue
+      const onNode = this.map.def.energyNodes.some(([nx, ny]) => nx >= u.cx && nx <= u.cx + 2 && ny >= u.cy && ny <= u.cy + 2)
+      rate += u.stats.energyRate * this.econShare(u) * (onNode ? 1.5 : 1)
+    }
+    return rate
+  }
+
+  private overheatStep(now: number) {
+    for (const u of this.units) {
+      if (!u.heatSources.length) {
+        u.heat = 0
+        continue
+      }
+      const srcs = u.heatSources.map((id) => this.units.find((x) => x.id === id)).filter((x): x is Unit => !!x)
+      const safe =
+        this.units.some((c) => c.def.base.kind === 'pulse' && Math.hypot(c.x - u.x, c.y - u.y) <= c.stats.coolRadius + 1e-6) ||
+        this.units.some((c) => c.stats.noOverheat) ||
+        (u.odUntil > now && srcs.some((s) => s.stats.overdriveSafe))
+      if (safe) {
+        u.heat = 0
+        continue
+      }
+      u.heat += DT
+      const period = Math.min(...srcs.map((s) => s.stats.overheatPeriod))
+      if (u.heat < period) continue
+      u.heat = 0
+      const time = Math.min(...srcs.map((s) => s.stats.overheatTime))
+      u.stallUntil = now + time
+      this.events.push({ e: 'overheat', unit: u.id })
+      for (const s of srcs) {
+        if (s.stats.energyPerOverheat > 0) this.addEnergy(s.stats.energyPerOverheat)
+        if (s.stats.overheatBlast > 0) {
+          for (const e of this.enemies)
+            if (e.alive && (e.x - u.x) ** 2 + (e.y - u.y) ** 2 <= s.stats.overheatBlastRadius ** 2) this.damage(e, s.stats.overheatBlast, 'explosive', 0, s)
+          this.events.push({ e: 'burst', x: u.x, y: u.y, r: s.stats.overheatBlastRadius })
+        }
+      }
+    }
   }
 
   /** Bridge partners (ARC C5): up to N nearest allies within radius, by distance then id. */
@@ -496,8 +746,28 @@ export class Sim {
 
   /** Energy nodes (D-11): 0.3 EN/s each while a friendly unit stands within 1 cell. ARC bridges deal damage here too. */
   private energyStep() {
-    for (const [nx, ny] of this.map.def.energyNodes)
-      if (this.units.some((u) => Math.abs(u.x - nx) <= 1.01 && Math.abs(u.y - ny) <= 1.01)) this.addEnergy(0.3 * DT)
+    this.energyMax = 50 + this.units.reduce((a, u) => a + u.stats.energyCap, 0)
+    const gain = this.energyRateNow() * DT
+    const room = this.energyMax - this.energy
+    if (gain > room) {
+      // REACTOR C2: overflow sold for credits, up to a cap per wave
+      const over = gain - Math.max(0, room)
+      for (const u of this.units) {
+        if (u.stats.overflowCredits <= 0) continue
+        const cap = u.stats.overflowCap - this.overflowThisWave
+        if (cap <= 0) break
+        const cr = Math.min(cap, over * u.stats.overflowCredits)
+        this.overflowThisWave += cr
+        this.creditFrac += cr
+        break
+      }
+    }
+    this.addEnergy(gain)
+    if (this.creditFrac >= 1) {
+      const whole = Math.floor(this.creditFrac)
+      this.credits += whole
+      this.creditFrac -= whole
+    }
     for (const [a, b] of this.bridges) {
       const dx = b.x - a.x
       const dy = b.y - a.y
@@ -521,6 +791,8 @@ export class Sim {
     spawns.sort((a, b) => a.time - b.time)
     this.active.push({ index, spawns, next: 0, t: 0, alive: 0, done: false })
     this.stats.push({ wave: index, coreDamage: 0, income: 0, kills: 0 })
+    this.overflowThisWave = 0
+    for (const u of this.units) u.abilityUses = {}
     for (const u of this.units) if (u.stats.energyPerWave > 0) this.addEnergy(u.stats.energyPerWave)
     this.state = 'running'
     this.events.push({ e: 'waveStart', wave: index })
@@ -541,24 +813,7 @@ export class Sim {
       maxHp: hp,
       shield: sh,
       maxShield: sh,
-      lastHit: -99,
-      slow: 0,
-      slowUntil: 0,
-      markUntil: 0,
-      markBonus: 0,
-      markSpread: 0,
-      rootUntil: 0,
-      rootReadyAt: 0,
-      shredUntil: 0,
-      shred: 0,
-      dotUntil: 0,
-      dotDps: 0,
-      dotSrc: 0,
-      dotBurst: 0,
-      dotBurstRadius: 0,
-      revealUntil: 0,
-      vulnUntil: 0,
-      vuln: 0,
+      ...enemyStatus(),
       alive: true,
     }
     this.map.posAt(dist, e)
@@ -581,7 +836,10 @@ export class Sim {
     if (this.buffsDirty) {
       this.recomputeBuffs()
       this.recomputeBridges()
+      this.recomputeFields()
     }
+    if (this.zones.length && this.tick % 30 === 0) this.zones = this.zones.filter((z) => z.until > now)
+    this.overheatStep(now)
     this.energyStep()
     this.spawnStep()
     this.moveEnemies(now)
@@ -606,12 +864,32 @@ export class Sim {
     for (const e of this.enemies) {
       if (!e.alive) continue
       if (now > e.slowUntil) e.slow = 0
-      if (now >= e.rootUntil) e.dist += e.def.speed * this.diff.speed * (1 - e.slow) * DT
+      // CRYO B3 frost zones on the path keep enemies slowed and stop regeneration
+      for (const z of this.zones)
+        if (z.until > now && (e.x - z.x) ** 2 + (e.y - z.y) ** 2 <= z.r * z.r && !this.map.isElevated(e.dist) && z.slow >= e.slow) {
+          e.slow = z.slow
+          e.slowUntil = now + 0.1
+        }
+      // OVERCLOCK fields: accumulating slow (B5), no shield regeneration and shield vulnerability (B3)
+      e.inField = 0
+      let accumRate = 0
+      let accumMax = 0
+      for (const f of this.fields)
+        if ((e.x - f.x) ** 2 + (e.y - f.y) ** 2 <= f.r * f.r) {
+          e.inField = Math.max(e.inField, f.shield)
+          if (f.accumRate > accumRate) {
+            accumRate = f.accumRate
+            accumMax = f.accumMax
+          }
+        }
+      e.accum = accumRate > 0 ? Math.min(accumMax, e.accum + accumRate * DT) : 0
+      const slow = Math.max(e.slow, e.accum)
+      if (now >= e.rootUntil) e.dist += e.def.speed * this.diff.speed * (1 - slow) * DT
       if (e.dotUntil > now && e.dotDps > 0) {
         this.damage(e, e.dotDps * DT, 'electric', 0, this.units.find((x) => x.id === e.dotSrc), true)
         if (!e.alive) continue
       }
-      if (e.maxShield > 0 && e.shield < e.maxShield && now - e.lastHit > 3)
+      if (e.maxShield > 0 && e.shield < e.maxShield && now - e.lastHit > 3 && !e.inField && !(e.slow > 0 && this.meltOn(e)))
         e.shield = Math.min(e.maxShield, e.shield + 0.08 * e.maxShield * DT)
       if (e.dist >= len) {
         e.alive = false
@@ -621,6 +899,7 @@ export class Sim {
         const st = this.statFor(e.wave)
         if (st) st.coreDamage += dmg
         this.events.push({ e: 'leak', enemy: e.def.id, damage: dmg })
+        this.leakedIds.add(e.id)
         this.enemyGone(e)
         if (this.core <= 0) {
           this.core = 0
@@ -693,28 +972,99 @@ export class Sim {
     return best
   }
 
+  /** CRYO B4: a slowed enemy within a melting CRYO's radius loses shield instead of regenerating. */
+  private meltOn(e: Enemy): boolean {
+    return this.units.some((u) => u.stats.meltRate > 0 && (e.x - u.x) ** 2 + (e.y - u.y) ** 2 <= this.range(u) ** 2)
+  }
+
   private unitStep(u: Unit, now: number) {
     const b = u.stats
     u.fired++
+    if (u.stallUntil > now) return // overheated: no turning, no firing
     u.cooldown -= DT
+    if (b.kind === 'aura') return
+    if (b.kind === 'reactor') {
+      // B path: periodic discharge around the generator
+      if (b.dischargePeriod > 0) {
+        u.dischargeT += DT
+        if (u.dischargeT >= b.dischargePeriod) {
+          u.dischargeT = 0
+          let hits = 0
+          for (const e of this.enemies) {
+            if (!e.alive || (e.x - u.x) ** 2 + (e.y - u.y) ** 2 > b.dischargeRadius ** 2) continue
+            hits++
+            if (b.dischargeVuln > 0) {
+              e.vulnUntil = now + 2
+              e.vuln = Math.max(e.vuln, b.dischargeVuln)
+            }
+            this.damage(e, b.dischargeDamage, 'electric', 0, u)
+          }
+          if (hits && b.dischargeEnergyPerHit > 0) this.addEnergy(hits * b.dischargeEnergyPerHit)
+          this.events.push({ e: 'discharge', x: u.x, y: u.y, r: b.dischargeRadius })
+        }
+      }
+      return
+    }
     if (b.kind === 'pulse') {
+      if (b.meltRate > 0)
+        for (const e of this.enemies)
+          if (e.alive && e.slow > 0 && e.shield > 0 && (e.x - u.x) ** 2 + (e.y - u.y) ** 2 <= this.range(u) ** 2) e.shield = Math.max(0, e.shield - e.maxShield * b.meltRate * DT)
       if (u.cooldown > 0) return
-      let any = false
       const r = this.range(u)
+      // where the pulse lands: around the unit, a cone toward the target (A3), or at the target (A5)
+      let cx = u.x
+      let cy = u.y
+      let pr = r
+      let aim: Enemy | undefined
+      if (b.coneAngle > 0 || b.pulseAtTarget) {
+        aim = this.pickTarget(u)
+        if (!aim) return
+        u.angle = Math.atan2(aim.y - u.y, aim.x - u.x)
+        if (b.pulseAtTarget) {
+          cx = aim.x
+          cy = aim.y
+          pr = Math.max(0.5, b.burstRadius || 1.5)
+        }
+      }
+      let any = false
       for (const e of this.enemies) {
         if (!e.alive || this.map.isElevated(e.dist)) continue
-        if ((e.x - u.x) ** 2 + (e.y - u.y) ** 2 > r * r) continue
+        const dx = e.x - cx
+        const dy = e.y - cy
+        if (dx * dx + dy * dy > pr * pr) continue
+        if (b.coneAngle > 0 && !b.pulseAtTarget) {
+          let da = Math.abs(Math.atan2(dy, dx) - u.angle)
+          if (da > Math.PI) da = 2 * Math.PI - da
+          if (da > (b.coneAngle * Math.PI) / 360) continue
+        }
         any = true
-        this.damage(e, b.damage, b.damageType, 0, u)
-        if (e.alive && b.slow >= e.slow) {
+        const wasSlowed = e.slow > 0
+        if (b.brittle > 0) {
+          e.brittleUntil = now + b.slowDuration
+          e.brittle = Math.max(e.brittle, b.brittle)
+        }
+        if (b.revealInRange && e.def.stealth) e.revealUntil = Math.max(e.revealUntil, now + 0.5)
+        this.damage(e, b.damage * (1 + this.damageBonus(u)), b.damageType, 0, u)
+        if (!e.alive) continue
+        if (b.slow >= e.slow) {
           e.slow = b.slow
           e.slowUntil = now + b.slowDuration
+        }
+        // A4: three pulses on an already slowed enemy freeze it (not bosses)
+        if (b.freezeTime > 0 && !e.def.boss) {
+          e.chillCount = wasSlowed ? e.chillCount + 1 : 1
+          if (e.chillCount >= b.freezeAfter && now >= e.freezeReadyAt) {
+            e.rootUntil = now + b.freezeTime
+            e.freezeReadyAt = now + Math.max(b.freezeCooldown, b.freezeTime)
+            e.chillCount = 0
+          }
         }
       }
       if (any) {
         u.cooldown = this.interval(u)
         u.fired = 0
-        this.events.push({ e: 'pulse', x: u.x, y: u.y, r })
+        if (b.zoneTime > 0) this.zones.push({ x: cx, y: cy, r: pr * 0.7, until: now + b.zoneTime, slow: Math.max(b.slow, b.zoneSlow) })
+        this.events.push({ e: 'pulse', x: cx, y: cy, r: pr })
       }
       return
     }
@@ -725,7 +1075,7 @@ export class Sim {
     if (u.cooldown > 0) return
     u.cooldown = this.interval(u)
     u.fired = 0
-    const dmg = b.damage * (1 + u.buffs.damage) * (1 + u.cmdBonus)
+    const dmg = b.damage * (1 + this.damageBonus(u)) * (1 + u.cmdBonus)
     if (b.kind === 'gun') {
       const ca = Math.cos(u.angle)
       const sa = Math.sin(u.angle)
@@ -855,6 +1205,12 @@ export class Sim {
       }
       if (u.buffs.bonusElectric > 0) this.damage(e, u.buffs.bonusElectric, 'electric', 0, u, true)
       if (!e.alive) return
+      // CRYO C3 cooling tower: allies' hits chill for 0.6 s
+      if (u.buffs.chill > 0 && u.buffs.chill >= e.slow) {
+        e.slow = u.buffs.chill
+        e.slowUntil = Math.max(e.slowUntil, now + 0.6)
+      }
+      if (u.odUntil > now && u.odEnergy) dtype = 'energy'
       if (s.focusStep > 0) {
         if (u.focusId === e.id) u.focusStacks = Math.min(s.focusMax, u.focusStacks + 1)
         else {
@@ -904,11 +1260,12 @@ export class Sim {
     if (!e.alive || amount <= 0) return
     let raw = amount * (this.marked(e) ? 1 + e.markBonus : 1)
     if (dtype === 'electric' && e.vulnUntil > this.time) raw *= 1 + e.vuln
+    if (dtype === 'kinetic' && e.brittleUntil > this.time && e.slow > 0) raw *= 1 + e.brittle
     let dealt = 0
     let onShield = false
     if (e.shield > 0) {
       onShield = true
-      const k = SHIELD_COEF[dtype] * (src && src.stats.damageType === dtype ? src.stats.shieldMul : 1)
+      const k = SHIELD_COEF[dtype] * (src && src.stats.damageType === dtype ? src.stats.shieldMul : 1) * (1 + e.inField)
       const eff = raw * k
       if (eff <= e.shield) {
         e.shield -= eff
@@ -949,6 +1306,30 @@ export class Sim {
     if (src) {
       src.kills++
       if (src.stats.energyPerKill > 0) this.addEnergy(src.stats.energyPerKill)
+      // OVERCLOCK A4 frenzy: a buffed unit that kills fires faster for 1 s
+      if (this.frenzyOf(src) > 0) src.frenzyUntil = this.time + 1
+      // REACTOR A4: kills during overdrive refund energy
+      if (src.odUntil > this.time) {
+        const sup = this.units.find((x) => x.id === src.odSupplier)
+        if (sup && sup.stats.odEnergyOnKill > 0) this.addEnergy(sup.stats.odEnergyOnKill)
+      }
+    }
+    if (e.slow > 0) {
+      for (const c of this.units) {
+        // CRYO C2: credits for slowed kills (once per kill, best CRYO)
+        if (c.stats.creditPerSlowKill > 0 && (e.x - c.x) ** 2 + (e.y - c.y) ** 2 <= (this.range(c) + 1) ** 2) {
+          this.credits += c.stats.creditPerSlowKill
+          break
+        }
+      }
+      // CRYO C4 contagion: the chill spreads to neighbours
+      const spread = Math.max(0, ...this.units.map((c) => c.stats.contagion))
+      if (spread > 0)
+        for (const o of this.enemies)
+          if (o.alive && o !== e && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 <= spread * spread && e.slow >= o.slow) {
+            o.slow = e.slow
+            o.slowUntil = this.time + 1.5
+          }
     }
     this.events.push({ e: 'death', x: e.x, y: e.y, enemy: e.def.id, reward })
     // overload (ARC B4): an enemy dying while it burns discharges around it
@@ -999,9 +1380,22 @@ export class Sim {
       if (w.next >= w.spawns.length && w.alive <= 0 && !w.done) {
         w.done = true
         const bonus = this.waveBonus(w.index)
-        this.credits += bonus
         const st = this.statFor(w.index)
-        if (st) st.income += bonus
+        let extra = 0
+        // REACTOR C path (송전 사업): per wave credits, bonus share, clean-wave contract; diminishing by order
+        for (const u of this.units) {
+          const s2 = u.stats
+          if (u.def.base.kind !== 'reactor') continue
+          const perfect = (st?.coreDamage ?? 0) === 0
+          const v = s2.waveCredits + bonus * s2.waveBonusMul + (perfect ? s2.perfectCredits : s2.imperfectCredits)
+          if (v > 0) {
+            const got = Math.round(v * this.econShare(u))
+            extra += got
+            this.events.push({ e: 'economy', credits: got, source: u.id })
+          }
+        }
+        this.credits += bonus + extra
+        if (st) st.income += bonus + extra
         this.events.push({ e: 'waveClear', wave: w.index, bonus })
       }
     }

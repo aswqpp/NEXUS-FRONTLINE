@@ -557,3 +557,28 @@ button {
   color: var(--text);
   overflow: auto;
 }
+
+/* right column actions: overdrive, abilities */
+.acts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+  min-width: 200px;
+}
+.btn.act {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  min-height: 48px;
+  padding: 4px 12px;
+  border-left: 2px solid var(--cyan);
+}
+.btn.act small {
+  font-weight: 400;
+  font-size: var(--t11);
+  color: var(--text-2);
+}
+.btn.act:disabled {
+  border-left-color: var(--line);
+}

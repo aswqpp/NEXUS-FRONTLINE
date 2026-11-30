@@ -5,7 +5,7 @@
 import { JsonSyntaxError, parseLocated, pathKey, type JPath } from './jsonloc.ts'
 
 export type DamageType = 'kinetic' | 'energy' | 'electric' | 'explosive'
-export type UnitKind = 'gun' | 'rail' | 'chain' | 'pulse'
+export type UnitKind = 'gun' | 'rail' | 'chain' | 'pulse' | 'aura' | 'reactor'
 export type Role = 'attack' | 'control' | 'support'
 
 export interface UnitBase {
@@ -25,6 +25,18 @@ export interface UnitBase {
   elevated: boolean
   detect: boolean
   antiAir: boolean
+  /** CRYO A5: pulse lands on the target instead of around the unit */
+  pulseAtTarget: boolean
+  /** CRYO B5: stealth inside the pulse radius is revealed */
+  revealInRange: boolean
+  /** OVERCLOCK C2: this unit's buffs are always counted first in stacking */
+  stackFirst: boolean
+  /** OVERCLOCK C3: overdriven units in this aura do not overheat */
+  overdriveSafe: boolean
+  /** REACTOR A5: overdriven attacks deal energy damage */
+  odToEnergy: boolean
+  /** CRYO C6: every friendly unit is immune to overheat */
+  noOverheat: boolean
   /** projectiles per shot (twin barrels) */
   multishot: number
   /** focus fire: +step damage per consecutive hit on the same enemy, up to max stacks */
@@ -79,6 +91,60 @@ export interface UnitBase {
   /** economy */
   energyPerKill: number
   energyPerWave: number
+  /** CRYO */
+  brittle: number
+  coneAngle: number
+  freezeAfter: number
+  freezeTime: number
+  freezeCooldown: number
+  zoneTime: number
+  zoneSlow: number
+  meltRate: number
+  coolRadius: number
+  creditPerSlowKill: number
+  contagion: number
+  hubRadius: number
+  hubOdDamage: number
+  hubOdCooldownMul: number
+  /** OVERCLOCK: base aura and overheat */
+  auraSpeed: number
+  auraDamage: number
+  auraRange: number
+  auraRadius: number
+  frenzy: number
+  overheatPeriod: number
+  overheatTime: number
+  overheatBlast: number
+  overheatBlastRadius: number
+  shieldField: number
+  accumSlow: number
+  accumMax: number
+  energyPerOverheat: number
+  overdriveDiscount: number
+  perAllyDamage: number
+  perAllyMax: number
+  /** REACTOR */
+  energyRate: number
+  energyCap: number
+  supplyRadius: number
+  odSpeed: number
+  odDamage: number
+  odTime: number
+  odCooldown: number
+  odCost: number
+  odEnergyOnKill: number
+  odEnergyBonus: number
+  dischargePeriod: number
+  dischargeRadius: number
+  dischargeDamage: number
+  dischargeEnergyPerHit: number
+  dischargeVuln: number
+  waveCredits: number
+  overflowCredits: number
+  overflowCap: number
+  waveBonusMul: number
+  perfectCredits: number
+  imperfectCredits: number
 }
 
 export type NumStat = { [K in keyof UnitBase]: UnitBase[K] extends number ? K : never }[keyof UnitBase]
@@ -90,9 +156,16 @@ export const NUM_STATS: NumStat[] = [
   'lineLength', 'pierceRamp', 'knockback', 'healthyBonus', 'shieldStrip', 'shieldMul', 'shred', 'shredTime',
   'chainSynergy', 'burstRadius', 'burstMul', 'dotDps', 'dotTime', 'dotBurst', 'dotBurstRadius', 'revealTime',
   'jailBelow', 'jailTime', 'jailVuln', 'bridgeCount', 'bridgeRadius', 'bridgeDps', 'energyPerKill', 'energyPerWave',
+  'brittle', 'coneAngle', 'freezeAfter', 'freezeTime', 'freezeCooldown', 'zoneTime', 'zoneSlow', 'meltRate', 'coolRadius',
+  'creditPerSlowKill', 'contagion', 'hubRadius', 'hubOdDamage', 'hubOdCooldownMul', 'auraSpeed', 'auraDamage', 'auraRange',
+  'auraRadius', 'frenzy', 'overheatPeriod', 'overheatTime', 'overheatBlast', 'overheatBlastRadius', 'shieldField',
+  'accumSlow', 'accumMax', 'energyPerOverheat', 'overdriveDiscount', 'perAllyDamage', 'perAllyMax', 'energyRate', 'energyCap',
+  'supplyRadius', 'odSpeed', 'odDamage', 'odTime', 'odCooldown', 'odCost', 'odEnergyOnKill', 'odEnergyBonus',
+  'dischargePeriod', 'dischargeRadius', 'dischargeDamage', 'dischargeEnergyPerHit', 'dischargeVuln', 'waveCredits',
+  'overflowCredits', 'overflowCap', 'waveBonusMul', 'perfectCredits', 'imperfectCredits',
 ]
-export const BOOL_STATS: BoolStat[] = ['elevated', 'detect', 'antiAir', 'knockbackAll']
-export const BUFFS = ['range', 'attackSpeed', 'damage', 'detect', 'cooldown', 'elevated', 'bonusElectric'] as const
+export const BOOL_STATS: BoolStat[] = ['elevated', 'detect', 'antiAir', 'knockbackAll', 'pulseAtTarget', 'revealInRange', 'stackFirst', 'overdriveSafe', 'odToEnergy', 'noOverheat']
+export const BUFFS = ['range', 'attackSpeed', 'damage', 'detect', 'cooldown', 'elevated', 'bonusElectric', 'chill'] as const
 export type BuffType = (typeof BUFFS)[number]
 
 export type Effect =
@@ -264,7 +337,7 @@ class Reader {
 }
 
 const DTYPES = ['kinetic', 'energy', 'electric', 'explosive'] as const
-const KINDS = ['gun', 'rail', 'chain', 'pulse'] as const
+const KINDS = ['gun', 'rail', 'chain', 'pulse', 'aura', 'reactor'] as const
 const ROLES = ['attack', 'control', 'support'] as const
 
 function readUnit(r: Reader, v: unknown): UnitDef {
@@ -333,6 +406,63 @@ function readUnit(r: Reader, v: unknown): UnitDef {
       bridgeDps: r.num(b, 'bridgeDps', bp, { min: 0, def: 0 }),
       energyPerKill: r.num(b, 'energyPerKill', bp, { min: 0, def: 0 }),
       energyPerWave: r.num(b, 'energyPerWave', bp, { min: 0, def: 0 }),
+      brittle: r.num(b, 'brittle', bp, { min: 0, def: 0 }),
+      coneAngle: r.num(b, 'coneAngle', bp, { min: 0, def: 0 }),
+      freezeAfter: r.num(b, 'freezeAfter', bp, { min: 0, def: 3 }),
+      freezeTime: r.num(b, 'freezeTime', bp, { min: 0, def: 0 }),
+      freezeCooldown: r.num(b, 'freezeCooldown', bp, { min: 0, def: 0 }),
+      zoneTime: r.num(b, 'zoneTime', bp, { min: 0, def: 0 }),
+      zoneSlow: r.num(b, 'zoneSlow', bp, { min: 0, max: 0.95, def: 0 }),
+      meltRate: r.num(b, 'meltRate', bp, { min: 0, def: 0 }),
+      coolRadius: r.num(b, 'coolRadius', bp, { min: 0, def: 2 }),
+      creditPerSlowKill: r.num(b, 'creditPerSlowKill', bp, { min: 0, def: 0 }),
+      contagion: r.num(b, 'contagion', bp, { min: 0, def: 0 }),
+      hubRadius: r.num(b, 'hubRadius', bp, { min: 0, def: 0 }),
+      hubOdDamage: r.num(b, 'hubOdDamage', bp, { min: 0, def: 0 }),
+      hubOdCooldownMul: r.num(b, 'hubOdCooldownMul', bp, { min: 0, def: 1 }),
+      auraSpeed: r.num(b, 'auraSpeed', bp, { min: 0, def: 0 }),
+      auraDamage: r.num(b, 'auraDamage', bp, { min: 0, def: 0 }),
+      auraRange: r.num(b, 'auraRange', bp, { min: 0, def: 0 }),
+      auraRadius: r.num(b, 'auraRadius', bp, { min: 0, def: 0 }),
+      frenzy: r.num(b, 'frenzy', bp, { min: 0, def: 0 }),
+      overheatPeriod: r.num(b, 'overheatPeriod', bp, { min: 0, def: 0 }),
+      overheatTime: r.num(b, 'overheatTime', bp, { min: 0, def: 0 }),
+      overheatBlast: r.num(b, 'overheatBlast', bp, { min: 0, def: 0 }),
+      overheatBlastRadius: r.num(b, 'overheatBlastRadius', bp, { min: 0, def: 0 }),
+      shieldField: r.num(b, 'shieldField', bp, { min: 0, def: 0 }),
+      accumSlow: r.num(b, 'accumSlow', bp, { min: 0, def: 0 }),
+      accumMax: r.num(b, 'accumMax', bp, { min: 0, def: 0 }),
+      energyPerOverheat: r.num(b, 'energyPerOverheat', bp, { min: 0, def: 0 }),
+      overdriveDiscount: r.num(b, 'overdriveDiscount', bp, { min: 0, def: 0 }),
+      perAllyDamage: r.num(b, 'perAllyDamage', bp, { min: 0, def: 0 }),
+      perAllyMax: r.num(b, 'perAllyMax', bp, { min: 0, def: 0 }),
+      energyRate: r.num(b, 'energyRate', bp, { min: 0, def: 0 }),
+      energyCap: r.num(b, 'energyCap', bp, { min: 0, def: 0 }),
+      supplyRadius: r.num(b, 'supplyRadius', bp, { min: 0, def: 0 }),
+      odSpeed: r.num(b, 'odSpeed', bp, { min: 0, def: 0 }),
+      odDamage: r.num(b, 'odDamage', bp, { min: 0, def: 0 }),
+      odTime: r.num(b, 'odTime', bp, { min: 0, def: 0 }),
+      odCooldown: r.num(b, 'odCooldown', bp, { min: 0, def: 0 }),
+      odCost: r.num(b, 'odCost', bp, { min: 0, def: 0 }),
+      odEnergyOnKill: r.num(b, 'odEnergyOnKill', bp, { min: 0, def: 0 }),
+      odEnergyBonus: r.num(b, 'odEnergyBonus', bp, { min: 0, def: 0 }),
+      dischargePeriod: r.num(b, 'dischargePeriod', bp, { min: 0, def: 0 }),
+      dischargeRadius: r.num(b, 'dischargeRadius', bp, { min: 0, def: 0 }),
+      dischargeDamage: r.num(b, 'dischargeDamage', bp, { min: 0, def: 0 }),
+      dischargeEnergyPerHit: r.num(b, 'dischargeEnergyPerHit', bp, { min: 0, def: 0 }),
+      dischargeVuln: r.num(b, 'dischargeVuln', bp, { min: 0, def: 0 }),
+      waveCredits: r.num(b, 'waveCredits', bp, { min: 0, def: 0 }),
+      overflowCredits: r.num(b, 'overflowCredits', bp, { min: 0, def: 0 }),
+      overflowCap: r.num(b, 'overflowCap', bp, { min: 0, def: 0 }),
+      waveBonusMul: r.num(b, 'waveBonusMul', bp, { min: 0, def: 0 }),
+      perfectCredits: r.num(b, 'perfectCredits', bp, { min: 0, def: 0 }),
+      imperfectCredits: r.num(b, 'imperfectCredits', bp, { min: 0, def: 0 }),
+      pulseAtTarget: r.bool(b, 'pulseAtTarget', bp),
+      revealInRange: r.bool(b, 'revealInRange', bp),
+      stackFirst: r.bool(b, 'stackFirst', bp),
+      overdriveSafe: r.bool(b, 'overdriveSafe', bp),
+      odToEnergy: r.bool(b, 'odToEnergy', bp),
+      noOverheat: r.bool(b, 'noOverheat', bp),
     },
     paths: { A: [], B: [], C: [] },
   }

@@ -1,0 +1,352 @@
+{
+  "id": "reactor",
+  "name": "REACTOR",
+  "code": "RCT",
+  "role": "support",
+  "cost": 400,
+  "footprint": 2,
+  "base": {
+    "kind": "reactor",
+    "damage": 0,
+    "damageType": "energy",
+    "fireInterval": 1,
+    "range": 3,
+    "elevated": false,
+    "detect": false,
+    "energyRate": 2,
+    "energyCap": 25,
+    "supplyRadius": 3,
+    "odSpeed": 0.4,
+    "odDamage": 0.2,
+    "odTime": 10,
+    "odCooldown": 15,
+    "odCost": 20
+  },
+  "summary": "에너지 2.0/s, 상한 +25. 3칸 안 공격 유닛에 고출력 모드(에너지 20, 10초) 공급.",
+  "paths": {
+    "A": [
+      {
+        "name": "연료봉 교체",
+        "cost": 240,
+        "text": "에너지 생산 +25%",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "mul",
+            "stat": "energyRate",
+            "value": 1.25
+          }
+        ]
+      },
+      {
+        "name": "고출력 증폭",
+        "cost": 400,
+        "text": "고출력 효과: 공격 속도 +40→50%, 피해 +20→25%",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "odSpeed",
+            "value": 0.5
+          },
+          {
+            "op": "set",
+            "stat": "odDamage",
+            "value": 0.25
+          }
+        ]
+      },
+      {
+        "name": "MK-II 이중 노심",
+        "cost": 800,
+        "text": "고출력 10→16초, 공급 반경 3→4칸",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "odTime",
+            "value": 16
+          },
+          {
+            "op": "set",
+            "stat": "supplyRadius",
+            "value": 4
+          },
+          {
+            "op": "set",
+            "stat": "range",
+            "value": 4
+          }
+        ]
+      },
+      {
+        "name": "회수 회로",
+        "cost": 1800,
+        "text": "고출력 중인 유닛이 처치하면 에너지 +2",
+        "kind": "자원",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "odEnergyOnKill",
+            "value": 2
+          }
+        ]
+      },
+      {
+        "name": "APEX 융합 노심",
+        "cost": 4800,
+        "text": "에너지 생산 ×2, 고출력 공격이 에너지 피해로 바뀌고 +30%",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "mul",
+            "stat": "energyRate",
+            "value": 2
+          },
+          {
+            "op": "set",
+            "stat": "odToEnergy",
+            "value": true
+          },
+          {
+            "op": "set",
+            "stat": "odEnergyBonus",
+            "value": 0.3
+          }
+        ]
+      },
+      {
+        "name": "SUNHEART-Ω",
+        "cost": 14000,
+        "text": "능력: 15초간 맵 위 모든 아군 고출력, 에너지 80, 재사용 90s",
+        "kind": "새 능력",
+        "effects": [
+          {
+            "op": "ability",
+            "id": "sunheart",
+            "cooldown": 90,
+            "energy": 80,
+            "params": {
+              "duration": 15
+            }
+          }
+        ]
+      }
+    ],
+    "B": [
+      {
+        "name": "방전 단자",
+        "cost": 240,
+        "text": "6초마다 주변 2칸 적에게 전기 20",
+        "kind": "공격 방식",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "dischargePeriod",
+            "value": 6
+          },
+          {
+            "op": "set",
+            "stat": "dischargeRadius",
+            "value": 2
+          },
+          {
+            "op": "set",
+            "stat": "dischargeDamage",
+            "value": 20
+          }
+        ]
+      },
+      {
+        "name": "충전 효율",
+        "cost": 400,
+        "text": "방전 주기 6→4초",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "dischargePeriod",
+            "value": 4
+          }
+        ]
+      },
+      {
+        "name": "MK-II 차폐 코일",
+        "cost": 800,
+        "text": "방전 반경 2→2.5칸, 방전 피해 20→32",
+        "kind": "공격 방식",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "dischargeRadius",
+            "value": 2.5
+          },
+          {
+            "op": "set",
+            "stat": "dischargeDamage",
+            "value": 32
+          }
+        ]
+      },
+      {
+        "name": "역률 보정",
+        "cost": 1800,
+        "text": "방전에 맞은 적 1기당 에너지 +1",
+        "kind": "자원",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "dischargeEnergyPerHit",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "name": "APEX 테슬라 노심",
+        "cost": 4800,
+        "text": "방전 반경 3.5칸, 맞은 적 2초간 전기 피해 +30%",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "dischargeRadius",
+            "value": 3.5
+          },
+          {
+            "op": "set",
+            "stat": "dischargeVuln",
+            "value": 0.3
+          }
+        ]
+      },
+      {
+        "name": "BLACKOUT-Ω",
+        "cost": 14000,
+        "text": "능력 정전 지대: 반경 3칸 6초 정지·보호막 소멸·은폐 해제, 에너지 50, 재사용 75s",
+        "kind": "새 능력",
+        "effects": [
+          {
+            "op": "ability",
+            "id": "blackout",
+            "cooldown": 75,
+            "energy": 50,
+            "params": {
+              "duration": 6,
+              "radius": 3
+            }
+          }
+        ]
+      }
+    ],
+    "C": [
+      {
+        "name": "송전 계약",
+        "cost": 240,
+        "text": "웨이브 종료 시 +50 CR",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "waveCredits",
+            "value": 50
+          }
+        ]
+      },
+      {
+        "name": "잉여 전력 판매",
+        "cost": 400,
+        "text": "에너지가 상한이면 넘친 생산 1당 3 CR (웨이브당 최대 120)",
+        "kind": "자원",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "overflowCredits",
+            "value": 3
+          },
+          {
+            "op": "set",
+            "stat": "overflowCap",
+            "value": 120
+          }
+        ]
+      },
+      {
+        "name": "MK-II 소형 변전소",
+        "cost": 800,
+        "text": "웨이브 종료 보너스 +20%, 종료 시 +100 CR",
+        "kind": "수치",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "waveBonusMul",
+            "value": 0.2
+          },
+          {
+            "op": "add",
+            "stat": "waveCredits",
+            "value": 100
+          }
+        ]
+      },
+      {
+        "name": "수요 대응",
+        "cost": 1800,
+        "text": "웨이브 종료 시 코어 무손상 +300 / 손상 +120 CR",
+        "kind": "자원",
+        "effects": [
+          {
+            "op": "set",
+            "stat": "perfectCredits",
+            "value": 300
+          },
+          {
+            "op": "set",
+            "stat": "imperfectCredits",
+            "value": 120
+          }
+        ]
+      },
+      {
+        "name": "APEX 전력 거래소",
+        "cost": 4800,
+        "text": "능력 전력 거래: 에너지 50 → 300 CR (웨이브당 2회), 종료 시 +250 CR",
+        "kind": "새 능력",
+        "effects": [
+          {
+            "op": "ability",
+            "id": "trade",
+            "cooldown": 1,
+            "energy": 50,
+            "params": {
+              "credits": 300,
+              "perWave": 2
+            }
+          },
+          {
+            "op": "add",
+            "stat": "waveCredits",
+            "value": 250
+          }
+        ]
+      },
+      {
+        "name": "GRIDHEART-Ω",
+        "cost": 14000,
+        "text": "에너지 상한 +100, 종료 시 +600 CR",
+        "kind": "상호작용",
+        "effects": [
+          {
+            "op": "add",
+            "stat": "energyCap",
+            "value": 100
+          },
+          {
+            "op": "add",
+            "stat": "waveCredits",
+            "value": 600
+          }
+        ]
+      }
+    ]
+  }
+}
