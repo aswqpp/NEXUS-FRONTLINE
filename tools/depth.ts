@@ -48,6 +48,8 @@ export function rankedCells(data: GameData, sim: Sim) {
  *  `upRatio` x the next placement, upgrading the least-upgraded unit of that type first. */
 /** How wide a bot builds before it starts deepening (tunable for policy sweeps). */
 export const WIDEN = { cap: 12, perWave: 0.8 }
+/** ticks between command-unit decisions (a player glancing at the field) */
+const CMD_EVERY = Number(process.env.CMD_EVERY ?? 10)
 
 export type UpgradePlan = Partial<Record<string, PathId[] | { order: PathId[]; units: number }[]>>
 
@@ -128,7 +130,7 @@ export function play(
       spend()
       sim.command({ t: 'wave' })
     }
-    if (sim.tick % 10 === 0 && !process.env.NO_ABILITY) commanderAct(sim)
+    if (sim.tick % CMD_EVERY === 0 && !process.env.NO_ABILITY) commanderAct(sim)
     sim.step()
     sim.events.length = 0
   }

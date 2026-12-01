@@ -144,7 +144,9 @@ check('일시정지 → 재개', paused && resumed)
 //    every action goes through trusted touch events: drag from the rail, tap a unit, tap an
 //    upgrade row, tap an ability, tap the map, tap confirm.
 const G = JSON.parse(readFileSync(new URL('../tools/genomes.json', import.meta.url), 'utf8')).balanced
-const SEED = 1003 // a placement seed the headless run clears (search.ts validate)
+// a placement seed the headless run clears at every ability cadence tried (10/45/90/180 ticks):
+// the final boss is a 20-30% loss per run, so a seed that only wins with perfect timing is flaky
+const SEED = 1010
 const plan = G.order
 let upgrades = 0
 let strikes = 0
@@ -262,7 +264,6 @@ const selectUnitAt = async (cx, cy) => {
   await wait(120)
 }
 const countCmd = (pred) => page.evaluate((src) => window.__nf.sim.log.filter((l) => new Function('c', 'return ' + src)(l.cmd)).length, pred)
-await tap(await btnPt('#b-speed')); await tap(await btnPt('#b-speed')) // 3x
 for (let guard = 0; guard < 3000; guard++) {
   const st = await state()
   if (st.st === 'won' || st.st === 'lost') break
@@ -288,6 +289,9 @@ for (let guard = 0; guard < 3000; guard++) {
     }
     await tap(await cellPt(20, 1))
     await tap(await btnPt('#b-wave'))
+    // boss waves at 1x, like a player watching the telegraphs; the rest at 3x
+    const want = [10, 20].includes((await state()).wave) ? '1×' : '3×'
+    for (let n = 0; n < 3 && (await page.textContent('#b-speed')) !== want; n++) await tap(await btnPt('#b-speed'))
     if ((await state()).wave === 5) await page.screenshot({ path: 'shots/tmp-p2-w5.png' })
   }
   const m = await commanderMove()
