@@ -4,8 +4,9 @@
 import { BattleView } from '../render/battleView.ts'
 import { C, MAT } from '../render/palette.ts'
 import type { GameData, PathId, UnitDef } from '../sim/data.ts'
-import { DT, PRIORITIES, Sim, type Command, type Priority, type Unit } from '../sim/sim.ts'
-import { loadProgress, saveProgress, type Progress } from './save.ts'
+import { DT, PRIORITIES, Sim, type Command, type LoggedCommand, type Priority, type Unit } from '../sim/sim.ts'
+import { clearBattle, loadProgress, saveBattle, saveProgress, type BattleSave, type Progress } from './save.ts'
+import { showLogs } from './logs.ts'
 import { SPEAKER_NAME, StoryDirector, defeatSummary, type StoryOut } from './story.ts'
 import type { StoryEntry } from '../sim/data.ts'
 
@@ -50,6 +51,11 @@ export class Battle {
   paused = false
   private placement: Placement | null = null
   private aim: Aim | null = null
+  /** aborts every window/document listener when the screen is left */
+  private life = new AbortController()
+  private alive = true
+  /** called when the player leaves the battle for the hangar */
+  onExit: (() => void) | null = null
   // story (story.md 8): director + what is on screen now
   private story!: StoryDirector
   private progress: Progress = loadProgress()
@@ -88,9 +94,18 @@ export class Battle {
   private pauseStart = 0
   dataHash = ''
 
-  constructor(data: GameData) {
+  private resumed: boolean
+  private resumeTick = 0
+  private seen = new Set<string>()
+
+  constructor(data: GameData, opts: { resume?: BattleSave | null; dataHash?: string } = {}) {
     this.data = data
-    this.sim = new Sim(data, 'neon_district', 'normal')
+    this.dataHash = opts.dataHash ?? ''
+    const r = opts.resume
+    this.resumed = !!r
+    this.resumeTick = r?.tick ?? 0
+    this.sim = r ? Sim.replay(data, r.map, r.difficulty, r.log as LoggedCommand[], r.tick) : new Sim(data, 'neon_district', 'normal')
+    this.sim.events.length = 0
     this.story = new StoryDirector(data, this.sim, { ownedLogs: this.progress.logs })
   }
 
@@ -109,15 +124,19 @@ export class Battle {
     this.mapEl.append(this.mapui)
     this.bindMapInput()
     this.bindRailInput()
-    window.addEventListener('resize', () => this.view.clampCam())
+    window.addEventListener('resize', () => this.view.clampCam(), { signal: this.life.signal })
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && !this.ended) this.setPaused(true)
-    })
+      if (document.hidden && !this.ended) {
+        this.setPaused(true)
+        this.persist()
+      }
+    }, { signal: this.life.signal })
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.cancelAim() || this.cancelPlacement() || this.setPaused(!this.paused)
-    })
+    }, { signal: this.life.signal })
     this.last = performance.now()
     requestAnimationFrame(this.frame)
+    if (this.resumed) this.setPaused(true)
   }
 
   // ------------------------------------------------------------------ DOM build
@@ -184,8 +203,29 @@ export class Battle {
 
   private cmd(c: Command): boolean {
     const ok = this.sim.command(c)
-    if (ok) this.cmdMs.push(Math.round(performance.now() - this.startMs))
+    if (ok) {
+      this.cmdMs.push(Math.round(performance.now() - this.startMs))
+      this.persist()
+    }
     return ok
+  }
+
+  /** Save for "이어하기": the command log replays to this exact tick (decisions D-67). */
+  persist() {
+    const s = this.sim
+    if (this.ended || s.state === 'won' || s.state === 'lost' || !s.log.length) return
+    saveBattle({ v: 1, dataHash: this.dataHash, map: s.map.def.id, difficulty: 'normal', log: s.log, tick: s.tick, wave: s.wave, core: s.core, savedAt: new Date().toISOString() })
+    this.saveSeen()
+  }
+
+  private saveSeen() {
+    let changed = false
+    for (const id of this.seen)
+      if (!this.progress.seen.includes(id)) {
+        this.progress.seen.push(id)
+        changed = true
+      }
+    if (changed) saveProgress(this.progress)
   }
 
   /** Playtest record (docs/balance.md §5): replayable command log + think times. */
@@ -263,6 +303,7 @@ export class Battle {
   // ------------------------------------------------------------------ loop
 
   private frame = (now: number) => {
+    if (!this.alive) return // a frame queued before destroy()
     const dtReal = Math.min(0.1, (now - this.last) / 1000)
     this.last = now
     if (!this.paused && !this.ended) {
@@ -273,6 +314,8 @@ export class Battle {
         this.view.pushEvents(this.sim.events)
         this.onEvents()
         this.onStory(this.story.observe(this.sim.events))
+        if (this.sim.events.some((e) => e.e === 'waveClear')) this.persist()
+        for (const e of this.sim.enemies) this.seen.add(e.def.id)
         this.sim.events.length = 0
         this.acc -= DT
         steps++
@@ -285,7 +328,7 @@ export class Battle {
     this.view.render(this.paused ? 0 : dtReal * this.speed)
     this.update(false)
     this.storyUi(now)
-    requestAnimationFrame(this.frame)
+    if (this.alive) requestAnimationFrame(this.frame)
   }
 
   /** Refresh DOM text only where it changed. */
@@ -758,7 +801,7 @@ export class Battle {
       const [sx, sy] = this.local(e)
       const [cx, cy] = this.cellUnder(sx, sy - LIFT)
       this.setPreviewCell(cx, cy)
-    })
+    }, { signal: this.life.signal })
     const end = (e: PointerEvent) => {
       if (!press || e.pointerId !== press.pointer) return
       const p = press
@@ -773,8 +816,8 @@ export class Battle {
       if (this.placement?.unit === p.id) this.cancelPlacement()
       else this.startPlacement(p.id, 'tap')
     }
-    window.addEventListener('pointerup', end)
-    window.addEventListener('pointercancel', end)
+    window.addEventListener('pointerup', end, { signal: this.life.signal })
+    window.addEventListener('pointercancel', end, { signal: this.life.signal })
   }
 
   private bindMapInput() {
@@ -846,7 +889,7 @@ export class Battle {
         const [cx, cy] = this.cellUnder(x, y - LIFT)
         this.setPreviewCell(cx, cy)
       }
-    })
+    }, { signal: this.life.signal })
     const up = (e: PointerEvent) => {
       const p = pts.get(e.pointerId)
       if (!p) return
@@ -856,8 +899,8 @@ export class Battle {
       if (mode === 'pinch') mode = pts.size ? 'none' : 'none'
       if (!pts.size) mode = 'none'
     }
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
+    window.addEventListener('pointerup', up, { signal: this.life.signal })
+    window.addEventListener('pointercancel', up, { signal: this.life.signal })
     el.addEventListener('wheel', (e) => {
       e.preventDefault()
       const [x, y] = [e.offsetX, e.offsetY]
@@ -880,6 +923,14 @@ export class Battle {
     const u = this.sim.map.cell(cx, cy) >= 0 ? this.sim.unitAt(cx, cy) : undefined
     if (u) this.select(u.id === this.selected ? null : u.id)
     else if (this.selected !== null) this.select(null)
+  }
+
+  /** Leave the battle: stop the loop, drop global listeners, free the renderer. */
+  destroy() {
+    this.alive = false
+    this.life.abort()
+    this.view.app.destroy(true, { children: true })
+    this.root.innerHTML = ''
   }
 
   // ------------------------------------------------------------------ story on screen (story.md 8)
@@ -1021,42 +1072,9 @@ export class Battle {
     return true
   }
 
-  /** Operation logs (story.md 8-10): read the unlocked ones, see how to unlock the rest. */
+  /** Operation logs (story.md 8-10), shared with the hangar. */
   private showLogs(back: () => void) {
-    const logs = this.data.story.filter((e) => e.channel === 'log')
-    const owned = new Set(this.progress.logs)
-    this.overlay.innerHTML = `<div class="sheet panel logs">
-      <div class="lbl">OPERATION LOGS · CHAPTER 1</div>
-      <h2>작전 기록</h2>
-      <div class="loglist"></div>
-      <div class="logbody"></div>
-      <div class="menu"><button class="btn" data-a="back">돌아가기</button></div></div>`
-    const list = this.overlay.querySelector('.loglist')!
-    const body = this.overlay.querySelector<HTMLElement>('.logbody')!
-    const open = (e: StoryEntry) => {
-      body.className = `logbody ${e.font === 'sans' ? 'sans' : 'mono'}`
-      body.textContent = e.text
-      if (!this.progress.read.includes(e.id)) {
-        this.progress.read.push(e.id)
-        saveProgress(this.progress)
-      }
-      list.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === e.id)))
-    }
-    for (const e of logs) {
-      const has = owned.has(e.id)
-      const b = h('button', { class: 'logitem', 'data-id': e.id, 'aria-pressed': 'false' })
-      b.innerHTML = has ? `<b></b>${this.progress.read.includes(e.id) ? '' : '<span class="new lbl">새 기록</span>'}` : `<b></b><small></small>`
-      b.querySelector('b')!.textContent = e.title ?? e.id
-      if (!has) b.querySelector('small')!.textContent = `잠김 · ${e.unlockText ?? ''}`
-      b.disabled = !has
-      if (has) b.addEventListener('click', () => open(e))
-      list.append(b)
-    }
-    const first = logs.find((e) => owned.has(e.id) && !this.progress.read.includes(e.id)) ?? logs.find((e) => owned.has(e.id))
-    if (first) open(first)
-    else body.textContent = '아직 해금한 기록이 없다.'
-    this.overlay.querySelector('[data-a="back"]')!.addEventListener('click', back)
-    this.overlay.classList.add('show')
+    showLogs(this.overlay, this.data, this.progress, back)
   }
 
   // ------------------------------------------------------------------ pause / end
@@ -1073,12 +1091,17 @@ export class Battle {
     }
     this.overlay.innerHTML = `<div class="sheet panel">
       <div class="lbl">PAUSED · WAVE ${this.sim.wave} / ${this.sim.totalWaves}</div>
-      <h2>일시정지</h2>
+      <h2>${this.resumed && this.sim.tick === this.resumeTick ? '이어하기' : '일시정지'}</h2>
       <div class="menu">
         <button class="btn primary" data-a="resume">재개</button>
         <button class="btn" data-a="restart">재시작</button>
         <button class="btn" data-a="logs">작전 기록</button>
+        <button class="btn" data-a="exit">격납고로 · 저장됨</button>
       </div></div>`
+    this.overlay.querySelector('[data-a="exit"]')!.addEventListener('click', () => {
+      this.persist()
+      this.onExit?.()
+    })
     this.overlay.querySelector('[data-a="logs"]')!.addEventListener('click', () => this.showLogs(() => { this.pausedMs += performance.now() - this.pauseStart; this.paused = false; this.setPaused(true) }))
     this.overlay.querySelector('[data-a="resume"]')!.addEventListener('click', () => this.setPaused(false))
     this.overlay.querySelector('[data-a="restart"]')!.addEventListener('click', () => this.restart())
@@ -1100,6 +1123,12 @@ export class Battle {
     const s = this.sim
     const won = s.state === 'won'
     const evac = Math.round(s.evacuation() * 100)
+    clearBattle()
+    this.saveSeen()
+    const b = this.progress.best
+    const better = !b || (won && !b.cleared) || (won === b.cleared && (won ? s.core > b.core : s.wave > b.wave))
+    if (better) this.progress.best = { cleared: won, core: Math.ceil(s.core), wave: s.wave, evac }
+    saveProgress(this.progress)
     const mins = Math.floor(s.time / 60)
     const secs = Math.floor(s.time % 60)
     let worst = ''
@@ -1126,7 +1155,9 @@ export class Battle {
         <button class="btn" data-a="view">전장 보기</button>
         <button class="btn" data-a="export">플레이 기록 저장</button>
         <button class="btn" data-a="logs">작전 기록${this.newLogs.length ? ` · 새 기록 ${this.newLogs.length}` : ''}</button>
-      </div></div>`
+        <button class="btn" data-a="exit">격납고로</button>
+      </div></div>${this.statsSheet()}`
+    this.overlay.querySelector('[data-a="exit"]')!.addEventListener('click', () => this.onExit?.())
     const bc = this.data.story.find((e) => e.channel === 'broadcast' && e.trigger?.type === (won ? 'mapCleared' : 'mapFailed'))
     this.overlay.querySelector('[data-t="bc"]')!.textContent = bc ? this.story.fill(bc.text) : ''
     const sum = this.overlay.querySelector('[data-t="sum"]')
@@ -1141,6 +1172,45 @@ export class Battle {
     this.overlay.classList.add('show')
   }
 
+  /** Result statistics: who did the damage (units on the field at the end) and where the core was hit. */
+  private statsSheet(): string {
+    const s = this.sim
+    const by = new Map<string, number>()
+    let tot = 0
+    for (const u of s.units) {
+      by.set(u.def.id, (by.get(u.def.id) ?? 0) + u.damage)
+      tot += u.damage
+    }
+    const rows = [...by]
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, d]) => {
+        const pct = tot ? (100 * d) / tot : 0
+        const def = this.data.units.get(id)!
+        const n = s.units.filter((u) => u.def.id === id).length
+        return `<li><span class="nm">${def.name} <small>×${n}</small></span><i class="bar"><i style="width:${pct.toFixed(1)}%"></i></i><span class="mono">${pct.toFixed(0)}%</span></li>`
+      })
+      .join('')
+    const maxDmg = Math.max(1, ...s.stats.map((w) => w.coreDamage))
+    const W = 12
+    const bars = Array.from({ length: s.totalWaves }, (_, i) => {
+      const st = s.stats.find((w) => w.wave === i + 1)
+      const d = st?.coreDamage ?? 0
+      const hh = d ? Math.max(2, (40 * d) / maxDmg) : 0
+      return `<rect x="${i * W + 1}" y="${44 - hh}" width="${W - 3}" height="${hh}" class="${d ? 'hit' : ''}"/><rect x="${i * W + 1}" y="45" width="${W - 3}" height="1" class="${st ? 'played' : ''}"/>`
+    }).join('')
+    const ticks = [1, 5, 10, 15, 20].filter((w) => w <= s.totalWaves).map((w) => `<text x="${(w - 1) * W + (W - 3) / 2 + 1}" y="56">${w}</text>`).join('')
+    const kills = s.stats.reduce((a, w) => a + w.kills, 0)
+    const income = s.stats.reduce((a, w) => a + w.income, 0)
+    return `<div class="sheet panel stats">
+      <div class="lbl">BATTLE STATS</div>
+      <span class="lbl">피해 분담 · 끝까지 남은 유닛</span>
+      <ul class="share">${rows || '<li>—</li>'}</ul>
+      <span class="lbl">웨이브별 코어 손상</span>
+      <svg class="wavebars" viewBox="0 0 ${s.totalWaves * W} 58">${bars}${ticks}</svg>
+      <dl><dt>처치</dt><dd class="mono">${kills.toLocaleString('en-US')}</dd><dt>전투 수입</dt><dd class="mono">${income.toLocaleString('en-US')} CR</dd></dl>
+    </div>`
+  }
+
   /** After "전장 보기", a single button brings the result back. */
   private showReturnButton() {
     const b = h('button', { class: 'btn primary', style: 'position:absolute;left:24px;bottom:24px' }, '결과 보기')
@@ -1152,6 +1222,8 @@ export class Battle {
   }
 
   restart() {
+    clearBattle()
+    this.resumed = false
     this.sim = new Sim(this.data, 'neon_district', 'normal')
     this.story = new StoryDirector(this.data, this.sim, { ownedLogs: this.progress.logs })
     this.radioQ = []

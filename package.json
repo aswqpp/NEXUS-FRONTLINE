@@ -17,7 +17,9 @@
     "replay": "tsx tools/replay.ts",
     "step-value": "tsx tools/step-value.ts",
     "support-value": "tsx tools/support-value.ts",
-    "search": "tsx tools/search.ts"
+    "search": "tsx tools/search.ts",
+    "test:flow": "node tests/flow.mjs",
+    "test:touch": "node tests/touch.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",

@@ -11,7 +11,7 @@ for (const size of sizes) {
   const [w, hgt] = size.split('x').map(Number)
   const ctx = await browser.newContext({ viewport: { width: w, height: hgt }, hasTouch: true, deviceScaleFactor: dpr })
   const page = await ctx.newPage()
-  await page.goto(BASE + '/', { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/?screen=battle', { waitUntil: 'networkidle' })
   await page.waitForSelector('body[data-ready="1"]')
   const cdp = await ctx.newCDPSession(page)
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) })

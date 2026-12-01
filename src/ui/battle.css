@@ -730,7 +730,13 @@ button {
   gap: 12px;
   padding: 8px 14px 8px 14px;
   pointer-events: none !important;
-  animation: band-in 160ms ease-out;
+  animation: radio-in 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes radio-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
 }
 .radio .who {
   flex: none;
@@ -752,24 +758,38 @@ button {
   align-items: baseline;
   padding: 8px 4px 6px;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
-  border-bottom: 1px solid var(--red);
   color: var(--text);
   font-family: var(--f-mono);
   font-size: var(--t13);
   pointer-events: none !important;
-  animation: band-in 240ms ease-out;
+}
+/* 08장: the red line draws left to right in 200 ms, then the words */
+.broadcast::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--red);
+  transform-origin: left;
+  animation: line-draw 200ms linear both;
+}
+.broadcast > * {
+  animation: words-in 120ms ease-out 200ms both;
+}
+@keyframes line-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+  }
 }
 .broadcast .lbl {
   color: var(--red);
-}
-@keyframes band-in {
-  from {
-    opacity: 0;
-    transform: translate(var(--bx, 0), 6px);
-  }
-}
-.broadcast {
-  --bx: -50%;
 }
 /* new-enemy card (8-6): top-right, dismissable, never blocks the map behind it */
 .card {
@@ -931,4 +951,75 @@ button {
 }
 .card .x {
   pointer-events: auto;
+}
+
+/* result statistics, beside the result sheet */
+.sheet.stats {
+  left: auto;
+  right: calc(48px + var(--sar) + var(--rail-w));
+  width: 340px;
+  gap: 10px;
+}
+.share {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: var(--t13);
+}
+.share li {
+  display: grid;
+  grid-template-columns: 110px 1fr 36px;
+  gap: 8px;
+  align-items: center;
+}
+.share small {
+  color: var(--text-2);
+}
+.share .mono {
+  text-align: right;
+}
+.bar {
+  display: block;
+  height: 6px;
+  background: var(--line);
+}
+.bar > i {
+  display: block;
+  height: 100%;
+  background: var(--metal);
+}
+.wavebars {
+  width: 100%;
+  height: auto;
+}
+.wavebars rect {
+  fill: transparent;
+}
+.wavebars rect.hit {
+  fill: var(--red);
+}
+.wavebars rect.played {
+  fill: var(--text-dim);
+}
+.wavebars text {
+  fill: var(--text-dim);
+  font-family: var(--f-mono);
+  font-size: 8px;
+  text-anchor: middle;
+}
+.sheet.stats dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  font-size: var(--t13);
+}
+.sheet.stats dt {
+  color: var(--text-2);
+}
+.sheet.stats dd {
+  margin: 0;
+  text-align: right;
 }

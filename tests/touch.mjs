@@ -11,7 +11,7 @@ const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, h
 const page = await ctx.newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
-await page.goto(BASE + '/', { waitUntil: 'networkidle' })
+await page.goto(BASE + '/?screen=battle', { waitUntil: 'networkidle' })
 await page.waitForSelector('body[data-ready="1"]')
 const cdp = await ctx.newCDPSession(page)
 const wait = (ms) => page.waitForTimeout(ms)
