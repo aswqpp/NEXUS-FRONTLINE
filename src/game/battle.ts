@@ -5,6 +5,9 @@ import { BattleView } from '../render/battleView.ts'
 import { C, MAT } from '../render/palette.ts'
 import type { GameData, PathId, UnitDef } from '../sim/data.ts'
 import { DT, PRIORITIES, Sim, type Command, type Priority, type Unit } from '../sim/sim.ts'
+import { loadProgress, saveProgress, type Progress } from './save.ts'
+import { SPEAKER_NAME, StoryDirector, defeatSummary, type StoryOut } from './story.ts'
+import type { StoryEntry } from '../sim/data.ts'
 
 const PRIO_LABEL: Record<Priority, string> = { first: '선두', last: '마지막', strong: '강한 적', close: '가까운 적' }
 const ROLE_LABEL = { attack: '공격', control: '제어', support: '지원', commander: '지휘' } as const
@@ -16,6 +19,7 @@ const STACK_NTH: Record<number, string> = { 0.6: '2번째', 0.3: '3번째' }
 const LOCK_SVG = '<svg class="ico" viewBox="0 0 24 24"><path d="M7 11V7l2-2h6l2 2v4M5 11h14v9H5zM12 14v3"/></svg>'
 
 const ICON = {
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M7 5l7 7-7 7"/></svg>',
 }
@@ -23,6 +27,9 @@ const ICON = {
 const DRAG_START = 16 // pt of horizontal travel before a rail press becomes a placement drag
 const LIFT = 64 // drag preview floats this far above the finger
 const LONG_TAP = 8 // pt of travel that still counts as a tap
+const LONG_PRESS = 500 // ms a finger rests before the codex card opens (03장)
+const RADIO_SECS = 4 // story.md 8-4
+const BROADCAST_SECS = 6
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, html = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag)
@@ -43,6 +50,18 @@ export class Battle {
   paused = false
   private placement: Placement | null = null
   private aim: Aim | null = null
+  // story (story.md 8): director + what is on screen now
+  private story!: StoryDirector
+  private progress: Progress = loadProgress()
+  private radioQ: { who: string; text: string }[] = []
+  private radioEl: HTMLElement | null = null
+  private radioUntil = 0
+  private bcEl: HTMLElement | null = null
+  private bcUntil = 0
+  private cardEl: HTMLElement | null = null
+  private cardEnemy = ''
+  private codexEl: HTMLElement | null = null
+  private newLogs: StoryEntry[] = []
   private selected: number | null = null
   private sellArmed: { id: number; until: number } | null = null
   private filters = new Set(['attack', 'control', 'support'])
@@ -72,6 +91,7 @@ export class Battle {
   constructor(data: GameData) {
     this.data = data
     this.sim = new Sim(data, 'neon_district', 'normal')
+    this.story = new StoryDirector(data, this.sim, { ownedLogs: this.progress.logs })
   }
 
   async mount(root: HTMLElement) {
@@ -252,6 +272,7 @@ export class Battle {
         this.sim.step()
         this.view.pushEvents(this.sim.events)
         this.onEvents()
+        this.onStory(this.story.observe(this.sim.events))
         this.sim.events.length = 0
         this.acc -= DT
         steps++
@@ -263,6 +284,7 @@ export class Battle {
     if (this.selected !== null && !this.sim.units.some((u) => u.id === this.selected)) this.select(null)
     this.view.render(this.paused ? 0 : dtReal * this.speed)
     this.update(false)
+    this.storyUi(now)
     requestAnimationFrame(this.frame)
   }
 
@@ -769,13 +791,28 @@ export class Battle {
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx, my, cs: this.view.cam.s, wx, wy }
       mode = 'pinch'
     }
+    let pressTimer = 0
+    const cancelPress = () => {
+      clearTimeout(pressTimer)
+      pressTimer = 0
+    }
     el.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('button')) return
       if (dragActive()) return // two-finger gestures are ignored during a placement drag
       const [x, y] = this.local(e)
       pts.set(e.pointerId, { x, y, sx: x, sy: y })
-      if (pts.size === 2) startPinch()
-      else if (pts.size === 1) mode = 'tap'
+      if (pts.size === 2) {
+        cancelPress()
+        startPinch()
+      } else if (pts.size === 1) {
+        mode = 'tap'
+        // long press: codex card, unless placing or aiming
+        if (!this.placement && !this.aim)
+          pressTimer = window.setTimeout(() => {
+            pressTimer = 0
+            if (mode === 'tap' && this.openCodex(x, y)) mode = 'none' // the lift does not also tap
+          }, LONG_PRESS)
+      }
     })
     window.addEventListener('pointermove', (e) => {
       const p = pts.get(e.pointerId)
@@ -797,7 +834,10 @@ export class Battle {
         this.view.clampCam()
         return
       }
-      if (mode === 'tap' && Math.hypot(x - p.sx, y - p.sy) > LONG_TAP) mode = this.placement ? 'preview' : 'pan'
+      if (mode === 'tap' && Math.hypot(x - p.sx, y - p.sy) > LONG_TAP) {
+        mode = this.placement ? 'preview' : 'pan'
+        cancelPress()
+      }
       if (mode === 'pan') {
         this.view.cam.x += dx
         this.view.cam.y += dy
@@ -811,6 +851,7 @@ export class Battle {
       const p = pts.get(e.pointerId)
       if (!p) return
       pts.delete(e.pointerId)
+      cancelPress()
       if (mode === 'tap' && e.type === 'pointerup') this.tap(p.x, p.y)
       if (mode === 'pinch') mode = pts.size ? 'none' : 'none'
       if (!pts.size) mode = 'none'
@@ -825,6 +866,7 @@ export class Battle {
   }
 
   private tap(sx: number, sy: number) {
+    if (this.closeCodex()) return
     const [cx, cy] = this.cellUnder(sx, sy)
     if (this.aim) {
       Object.assign(this.aim, { cx, cy, has: true })
@@ -838,6 +880,183 @@ export class Battle {
     const u = this.sim.map.cell(cx, cy) >= 0 ? this.sim.unitAt(cx, cy) : undefined
     if (u) this.select(u.id === this.selected ? null : u.id)
     else if (this.selected !== null) this.select(null)
+  }
+
+  // ------------------------------------------------------------------ story on screen (story.md 8)
+
+  private onStory(outs: StoryOut[]) {
+    for (const o of outs) {
+      if (o.kind === 'radio') {
+        this.radioQ.push({ who: SPEAKER_NAME[o.entry.speaker ?? ''] ?? '', text: o.text })
+        if (this.radioQ.length > 3) this.radioQ.shift() // never let lines pile up behind the fight
+      } else if (o.kind === 'broadcast') this.showBroadcast(o.text)
+      else if (o.kind === 'card') this.showCard(o.entry, o.enemy)
+      else if (o.kind === 'unlock') {
+        this.newLogs.push(o.entry)
+        if (!this.progress.logs.includes(o.entry.id)) this.progress.logs.push(o.entry.id)
+        saveProgress(this.progress)
+      }
+    }
+  }
+
+  /** Radio band bottom-left (above the placement banner or the open panel), one line at a time. */
+  private storyUi(now: number) {
+    if (!this.paused && this.radioEl && now > this.radioUntil) {
+      this.radioEl.remove()
+      this.radioEl = null
+      this.radioUntil = now + 400 // a short gap between lines
+    }
+    if (!this.paused && !this.radioEl && this.radioQ.length && now > this.radioUntil) {
+      const r = this.radioQ.shift()!
+      this.radioEl = h('div', { class: 'radio panel', 'data-em': 'cyan', role: 'status' }, `<span class="who lbl"></span><span class="txt"></span>`)
+      this.radioEl.querySelector('.who')!.textContent = r.who
+      this.radioEl.querySelector('.txt')!.textContent = r.text
+      this.mapui.append(this.radioEl)
+      this.radioUntil = now + RADIO_SECS * 1000
+    }
+    if (this.radioEl) {
+      const bottom = this.sel.classList.contains('open') ? 216 : this.banner ? 96 : 28
+      this.radioEl.style.bottom = `calc(${bottom}px + var(--sab))`
+    }
+    if (this.bcEl && !this.paused && now > this.bcUntil) {
+      this.bcEl.remove()
+      this.bcEl = null
+    }
+    // the card leaves a few seconds after its enemy's wave has started
+    if (this.cardEl && this.sim.wave > 0 && this.sim.waveSet.waves[this.sim.wave - 1].groups.some((g) => g.enemy === this.cardEnemy) && this.cardEl.dataset.until === undefined)
+      this.cardEl.dataset.until = String(now + 3000)
+    if (this.cardEl?.dataset.until && now > Number(this.cardEl.dataset.until)) this.closeCard()
+  }
+
+  private showBroadcast(text: string) {
+    this.bcEl?.remove()
+    this.bcEl = h('div', { class: 'broadcast', role: 'status' }, '<span class="lbl">GENESIS</span><span class="txt"></span>')
+    this.bcEl.querySelector('.txt')!.textContent = text
+    this.mapui.append(this.bcEl)
+    this.bcUntil = performance.now() + BROADCAST_SECS * 1000
+  }
+
+  /** New-enemy warning card (story.md 8-6): feature, counter, one MARU line. */
+  private showCard(entry: StoryEntry, enemy: string) {
+    this.closeCard()
+    const def = this.data.enemies.get(enemy)!
+    this.cardEnemy = enemy
+    this.cardEl = h('div', { class: 'card panel', 'data-em': 'red' })
+    this.cardEl.innerHTML = `<div class="hd"><span class="lbl">새 적 · 다음 웨이브</span><button class="btn sq x" aria-label="닫기">${ICON.close}</button></div>
+      <h3><span class="mono"></span> <span class="nm"></span></h3>
+      <dl><dt>특징</dt><dd class="f"></dd><dt>대응</dt><dd class="c"></dd></dl>
+      <p class="maru"><span class="lbl">MARU</span> <span class="t"></span></p>`
+    this.cardEl.querySelector('.mono')!.textContent = def.code
+    this.cardEl.querySelector('.nm')!.textContent = def.boss ? def.name : `${def.name} · ${def.type}`
+    this.cardEl.querySelector('.f')!.textContent = entry.feature ?? ''
+    this.cardEl.querySelector('.c')!.textContent = entry.counter ?? ''
+    this.cardEl.querySelector('.t')!.textContent = entry.text
+    this.cardEl.querySelector('.x')!.addEventListener('click', () => this.closeCard())
+    this.mapui.append(this.cardEl)
+  }
+
+  private closeCard() {
+    this.cardEl?.remove()
+    this.cardEl = null
+  }
+
+  /** Long-press codex (story.md 8-11, 8-14): unit, enemy, prop or the substation under the finger. */
+  private openCodex(sx: number, sy: number): boolean {
+    const [wx, wy] = this.view.toCell(sx, sy)
+    const cx = Math.floor(wx)
+    const cy = Math.floor(wy)
+    const s = this.sim
+    const story = this.data.story
+    let title = ''
+    let spec = ''
+    let text = ''
+    const u = s.map.cell(cx, cy) >= 0 ? s.unitAt(cx, cy) : undefined
+    let best: (typeof s.enemies)[number] | undefined
+    let bd = 0.6 * 0.6
+    for (const e of s.enemies) {
+      const d = (e.x - wx) ** 2 + (e.y - wy) ** 2
+      if (e.alive && d < bd) {
+        bd = d
+        best = e
+      }
+    }
+    if (best) {
+      const def = best.def.attached && best.parentId ? (s.enemies.find((x) => x.id === best!.parentId)?.def ?? best.def) : best.def
+      title = `${def.code} ${def.name}`
+      spec = `${def.type} · 체력 ${Math.round(best.maxHp)}${def.armor ? ' · 중장갑' : ''}${def.stealth ? ' · 은폐' : ''} · 보상 ${def.reward}`
+      text = story.find((e) => e.channel === 'codex' && e.subject === def.id)?.text ?? ''
+    } else if (u) {
+      title = u.def.name
+      spec = `${u.def.code} · ${ROLE_LABEL[u.def.role]} · ${u.def.cost} CR · ${u.def.summary}`
+      text = story.find((e) => e.channel === 'codex' && e.subject === u.def.id)?.text ?? ''
+    } else {
+      const core = s.map.def.core
+      const prop = s.map.def.props.find((p) => p.cell[0] === cx && p.cell[1] === cy)?.id ?? (cx >= core.x && cx < core.x + core.w && cy >= core.y && cy < core.y + core.h ? 'core' : '')
+      const e = prop ? story.find((x) => x.channel === 'prop' && x.subject === prop) : undefined
+      if (!e) return false
+      title = e.title ?? ''
+      text = e.text
+    }
+    if (!text && !spec) return false
+    this.closeCodex()
+    this.codexEl = h('div', { class: 'codex panel', 'data-em': 'cyan', role: 'dialog' })
+    this.codexEl.innerHTML = `<span class="lbl">기록</span><h3></h3>${spec ? '<p class="spec"></p>' : ''}<p class="body"></p><span class="lbl hint">아무 곳이나 누르면 닫힘</span>`
+    this.codexEl.querySelector('h3')!.textContent = title
+    if (spec) this.codexEl.querySelector('.spec')!.textContent = spec
+    this.codexEl.querySelector('.body')!.textContent = text
+    this.mapui.append(this.codexEl)
+    // at the finger: above it when there is room, else below; kept inside the map
+    const w = this.codexEl.offsetWidth
+    const above = sy > this.codexEl.offsetHeight + 48
+    this.codexEl.style.left = `${Math.max(w / 2 + 8, Math.min(this.view.viewW - w / 2 - 8, sx))}px`
+    this.codexEl.style.top = `${above ? sy - 28 : sy + 36}px`
+    this.codexEl.classList.toggle('below', !above)
+    return true
+  }
+
+  private closeCodex(): boolean {
+    if (!this.codexEl) return false
+    this.codexEl.remove()
+    this.codexEl = null
+    return true
+  }
+
+  /** Operation logs (story.md 8-10): read the unlocked ones, see how to unlock the rest. */
+  private showLogs(back: () => void) {
+    const logs = this.data.story.filter((e) => e.channel === 'log')
+    const owned = new Set(this.progress.logs)
+    this.overlay.innerHTML = `<div class="sheet panel logs">
+      <div class="lbl">OPERATION LOGS · CHAPTER 1</div>
+      <h2>작전 기록</h2>
+      <div class="loglist"></div>
+      <div class="logbody"></div>
+      <div class="menu"><button class="btn" data-a="back">돌아가기</button></div></div>`
+    const list = this.overlay.querySelector('.loglist')!
+    const body = this.overlay.querySelector<HTMLElement>('.logbody')!
+    const open = (e: StoryEntry) => {
+      body.className = `logbody ${e.font === 'sans' ? 'sans' : 'mono'}`
+      body.textContent = e.text
+      if (!this.progress.read.includes(e.id)) {
+        this.progress.read.push(e.id)
+        saveProgress(this.progress)
+      }
+      list.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === e.id)))
+    }
+    for (const e of logs) {
+      const has = owned.has(e.id)
+      const b = h('button', { class: 'logitem', 'data-id': e.id, 'aria-pressed': 'false' })
+      b.innerHTML = has ? `<b></b>${this.progress.read.includes(e.id) ? '' : '<span class="new lbl">새 기록</span>'}` : `<b></b><small></small>`
+      b.querySelector('b')!.textContent = e.title ?? e.id
+      if (!has) b.querySelector('small')!.textContent = `잠김 · ${e.unlockText ?? ''}`
+      b.disabled = !has
+      if (has) b.addEventListener('click', () => open(e))
+      list.append(b)
+    }
+    const first = logs.find((e) => owned.has(e.id) && !this.progress.read.includes(e.id)) ?? logs.find((e) => owned.has(e.id))
+    if (first) open(first)
+    else body.textContent = '아직 해금한 기록이 없다.'
+    this.overlay.querySelector('[data-a="back"]')!.addEventListener('click', back)
+    this.overlay.classList.add('show')
   }
 
   // ------------------------------------------------------------------ pause / end
@@ -858,7 +1077,9 @@ export class Battle {
       <div class="menu">
         <button class="btn primary" data-a="resume">재개</button>
         <button class="btn" data-a="restart">재시작</button>
+        <button class="btn" data-a="logs">작전 기록</button>
       </div></div>`
+    this.overlay.querySelector('[data-a="logs"]')!.addEventListener('click', () => this.showLogs(() => { this.pausedMs += performance.now() - this.pauseStart; this.paused = false; this.setPaused(true) }))
     this.overlay.querySelector('[data-a="resume"]')!.addEventListener('click', () => this.setPaused(false))
     this.overlay.querySelector('[data-a="restart"]')!.addEventListener('click', () => this.restart())
     this.overlay.classList.add('show')
@@ -868,6 +1089,13 @@ export class Battle {
     if (this.ended) return
     this.ended = true
     this.cancelPlacement()
+    this.cancelAim()
+    this.closeCard()
+    this.closeCodex()
+    this.bcEl?.remove()
+    this.radioEl?.remove()
+    this.bcEl = this.radioEl = null
+    this.radioQ = []
     this.select(null)
     const s = this.sim
     const won = s.state === 'won'
@@ -885,6 +1113,8 @@ export class Battle {
     this.overlay.innerHTML = `<div class="sheet panel" data-em="${won ? 'cyan' : 'red'}">
       <div class="lbl">${won ? 'ZONE HELD' : 'ZONE RECLAIMED'} · NEON DISTRICT</div>
       <h2>${won ? '구역 유지. 대피 완료율 100%' : `구역 회수됨. 대피 완료율 ${evac}%`}</h2>
+      <p class="genesis"><span class="lbl">GENESIS</span> <span data-t="bc"></span></p>
+      ${won ? '' : '<p class="summary" data-t="sum"></p>'}
       <table>
         <tr><th>코어 내구도</th><td>${Math.ceil(s.core)} / ${s.coreMax}</td></tr>
         <tr><th>웨이브</th><td>${s.wave} / ${s.totalWaves}</td></tr>
@@ -895,7 +1125,13 @@ export class Battle {
         <button class="btn primary" data-a="restart">다시 작전</button>
         <button class="btn" data-a="view">전장 보기</button>
         <button class="btn" data-a="export">플레이 기록 저장</button>
+        <button class="btn" data-a="logs">작전 기록${this.newLogs.length ? ` · 새 기록 ${this.newLogs.length}` : ''}</button>
       </div></div>`
+    const bc = this.data.story.find((e) => e.channel === 'broadcast' && e.trigger?.type === (won ? 'mapCleared' : 'mapFailed'))
+    this.overlay.querySelector('[data-t="bc"]')!.textContent = bc ? this.story.fill(bc.text) : ''
+    const sum = this.overlay.querySelector('[data-t="sum"]')
+    if (sum) sum.textContent = defeatSummary(s) ?? ''
+    this.overlay.querySelector('[data-a="logs"]')!.addEventListener('click', () => this.showLogs(() => { this.ended = false; this.finish() }))
     this.overlay.querySelector('[data-a="export"]')!.addEventListener('click', () => this.download())
     this.overlay.querySelector('[data-a="restart"]')!.addEventListener('click', () => this.restart())
     this.overlay.querySelector('[data-a="view"]')!.addEventListener('click', () => {
@@ -917,6 +1153,10 @@ export class Battle {
 
   restart() {
     this.sim = new Sim(this.data, 'neon_district', 'normal')
+    this.story = new StoryDirector(this.data, this.sim, { ownedLogs: this.progress.logs })
+    this.radioQ = []
+    this.radioEl = this.bcEl = this.cardEl = this.codexEl = this.bossEl = null
+    this.newLogs = []
     this.view.setSim(this.sim)
     this.view.fit()
     this.ended = false

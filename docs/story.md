@@ -423,6 +423,9 @@ W-00 잔해 반입. 장갑판 6매, 생산구 1기.
 
 - channel: radio, broadcast, briefing, log, codex, card, tip, prop, cutscene
 - trigger: waveStart, enemyFirstSeen, coreDamaged(threshold), unitEvolved(tier), bossPhase(phase), bossKilled(wave), mapCleared, mapFailed, commanderLevel(level), abilityUsed(id), readLog(id)
+- 구현에서 추가한 trigger: nextWaveHas(enemy) — 경고 카드용(그 적이 오는 웨이브 직전), commander(action: placed | moved), firstEvent(event: overdrive | overheat). coreDamaged는 `below`(남은 비율, 1이면 첫 손상).
+- 추가 필드: reactive(반응 무전), feature·counter(카드), subject·title(도감·소품), font(mono | sans, 기록), unlockText(잠긴 기록에 보이는 조건).
+- 정본: `data/story/c1.json`. 스키마 오류는 다른 데이터처럼 파일:줄로 나온다(없는 적·소품을 가리키면 오류).
 - unlock: 기록 단편의 해금 조건. `{ "type": "mapCleared" }`, `{ "type": "bossKilled", "wave": 10 }`, `{ "type": "mastery", "coreDamageMax": 10 }`, `{ "type": "difficultyCleared", "difficulty": "hard" }`
 - 이야기와 규칙이 부딪히면 규칙(재미)을 지키고 이야기를 고친다. 고친 내용은 아래에 남긴다.
 
@@ -433,3 +436,4 @@ W-00 잔해 반입. 장갑판 6매, 생산구 1기.
 | 2026-11-27 | 한서진 나이 44 → 53 | 44세면 2160년 지시문 검토 때 14세. "초기 설계팀 하급 엔지니어"와 맞지 않는다. 나이만 바꾸고 사건은 그대로 둠(decisions.md D-09) |
 | 2026-11-27 | 원문 "궁도 송전"을 "궤도 송전"으로 통일 | 위성·지상국·궤도 타격 문맥상 "궤도"의 오기로 판단(decisions.md D-10) |
 | 2026-11-27 | MARU 보호막 대사 "2.1배" → "2.0배" | 설계 계수(보호막 전기 2.0)와 숫자를 맞춤 |
+| 2026-12-01 | 반응 무전 한도를 "웨이브 시작 무전과 공유"에서 "웨이브당 반응 1회 별도"로 | 공유하면 반응 무전이 실제로 한 번도 나오지 않는다(decisions.md D-62) |

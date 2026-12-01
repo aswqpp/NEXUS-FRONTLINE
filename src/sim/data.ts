@@ -274,6 +274,52 @@ export interface MapDef {
   elevated: [number, number, number, number][]
   buildings: [number, number, number, number][]
   energyNodes: [number, number][]
+  /** story props (story.md 8-14): long-press shows a line */
+  props: { id: string; cell: [number, number] }[]
+}
+
+// ---------------------------------------------------------------- story (story.md §9)
+
+export const STORY_CHANNELS = ['radio', 'broadcast', 'briefing', 'log', 'codex', 'card', 'tip', 'prop', 'cutscene'] as const
+export type StoryChannel = (typeof STORY_CHANNELS)[number]
+export const SPEAKERS = ['leon', 'han', 'maru', 'genesis'] as const
+export type Speaker = (typeof SPEAKERS)[number]
+export type StoryTrigger =
+  | { type: 'waveStart'; wave: number }
+  | { type: 'enemyFirstSeen'; enemy: string }
+  | { type: 'nextWaveHas'; enemy: string }
+  | { type: 'coreDamaged'; below: number }
+  | { type: 'unitEvolved'; tier: number }
+  | { type: 'bossPhase'; phase: number }
+  | { type: 'bossKilled'; wave: number }
+  | { type: 'mapCleared' }
+  | { type: 'mapFailed' }
+  | { type: 'commanderLevel'; level: number }
+  | { type: 'commander'; action: 'placed' | 'moved' }
+  | { type: 'abilityUsed'; ability: string }
+  | { type: 'firstEvent'; event: 'overdrive' | 'overheat' }
+  | { type: 'readLog'; log: string }
+export type StoryUnlock = { type: 'mapCleared' } | { type: 'bossKilled'; wave: number } | { type: 'mastery'; coreDamageMax: number } | { type: 'difficultyCleared'; difficulty: string }
+
+export interface StoryEntry {
+  id: string
+  chapter: number
+  channel: StoryChannel
+  trigger?: StoryTrigger
+  speaker?: Speaker
+  text: string
+  /** radio: a reaction to the battle (one per wave), not a scripted wave line */
+  reactive?: boolean
+  /** card */
+  feature?: string
+  counter?: string
+  /** codex / prop: unit, enemy or prop id */
+  subject?: string
+  title?: string
+  /** log typeface: mono for transcripts, notices and logs; sans for mail and memos */
+  font?: 'mono' | 'sans'
+  unlock?: StoryUnlock
+  unlockText?: string
 }
 
 export interface WaveGroup {
@@ -309,6 +355,7 @@ export interface GameData {
   maps: Map<string, MapDef>
   waves: Map<string, WaveSet>
   difficulty: Map<string, Difficulty>
+  story: StoryEntry[]
 }
 
 export class DataError extends Error {
@@ -696,7 +743,69 @@ function readMap(r: Reader, v: unknown): MapDef {
     elevated: rects('elevated'),
     buildings,
     energyNodes: r.arr(o.energyNodes ?? [], ['energyNodes']).map((pt, i) => r.tuple(pt, 2, ['energyNodes', i]) as [number, number]),
+    props: r.arr(o.props ?? [], ['props']).map((pv, i) => {
+      const po = r.obj(pv, ['props', i])
+      const cell = r.tuple(po.cell, 2, ['props', i, 'cell']) as [number, number]
+      if (cell[0] < 0 || cell[1] < 0 || cell[0] >= cols || cell[1] >= rows) r.err(['props', i, 'cell'], '맵 밖')
+      return { id: r.str(po, 'id', ['props', i]), cell }
+    }),
   }
+}
+
+const TRIGGERS: Record<string, string[]> = {
+  waveStart: ['wave'],
+  enemyFirstSeen: ['enemy'],
+  nextWaveHas: ['enemy'],
+  coreDamaged: ['below'],
+  unitEvolved: ['tier'],
+  bossPhase: ['phase'],
+  bossKilled: ['wave'],
+  mapCleared: [],
+  mapFailed: [],
+  commanderLevel: ['level'],
+  commander: ['action'],
+  abilityUsed: ['ability'],
+  firstEvent: ['event'],
+  readLog: ['log'],
+}
+const UNLOCKS: Record<string, string[]> = { mapCleared: [], bossKilled: ['wave'], mastery: ['coreDamageMax'], difficultyCleared: ['difficulty'] }
+
+function readStory(r: Reader, v: unknown): StoryEntry[] {
+  const o = r.obj(v, [])
+  return r.arr(o.entries, ['entries']).map((ev, i) => {
+    const p: JPath = ['entries', i]
+    const e = r.obj(ev, p)
+    const keyed = (x: unknown, kp: JPath, table: Record<string, string[]>) => {
+      const xo = r.obj(x, kp)
+      const type = r.str(xo, 'type', kp, Object.keys(table))
+      const out: Record<string, unknown> = { type }
+      for (const k of table[type] ?? []) {
+        const val = xo[k]
+        if (typeof val === 'number' || typeof val === 'string') out[k] = val
+        else r.err([...kp, k], `${type}에는 ${k}가 필요`)
+      }
+      return out
+    }
+    const channel = r.str(e, 'channel', p, STORY_CHANNELS) as StoryChannel
+    const entry: StoryEntry = {
+      id: r.str(e, 'id', p),
+      chapter: r.num(e, 'chapter', p, { min: 1, max: 6 }),
+      channel,
+      text: r.str(e, 'text', p),
+    }
+    if (e.trigger !== undefined) entry.trigger = keyed(e.trigger, [...p, 'trigger'], TRIGGERS) as StoryTrigger
+    if (e.speaker !== undefined) entry.speaker = r.str(e, 'speaker', p, SPEAKERS) as Speaker
+    if (e.unlock !== undefined && e.unlock !== null) entry.unlock = keyed(e.unlock, [...p, 'unlock'], UNLOCKS) as StoryUnlock
+    for (const k of ['feature', 'counter', 'subject', 'title', 'unlockText'] as const) if (e[k] !== undefined) entry[k] = r.str(e, k, p)
+    if (e.reactive !== undefined) entry.reactive = r.bool(e, 'reactive', p)
+    if (e.font !== undefined) entry.font = r.str(e, 'font', p, ['mono', 'sans']) as 'mono' | 'sans'
+    if ((channel === 'radio' || channel === 'broadcast' || channel === 'card') && !entry.trigger) r.err([...p, 'trigger'], `${channel}에는 trigger가 필요`)
+    if (channel === 'radio' && !entry.speaker) r.err([...p, 'speaker'], 'radio에는 speaker가 필요')
+    if (channel === 'card' && (!entry.feature || !entry.counter)) r.err(p, 'card에는 feature와 counter가 필요')
+    if ((channel === 'codex' || channel === 'prop') && !entry.subject) r.err([...p, 'subject'], `${channel}에는 subject가 필요`)
+    if (channel === 'log' && !entry.unlock) r.err([...p, 'unlock'], 'log에는 unlock이 필요')
+    return entry
+  })
 }
 
 function readWaves(r: Reader, v: unknown, enemyIds: Set<string>): WaveSet {
@@ -742,7 +851,7 @@ export function loadGameData(files: Record<string, string>): GameData {
   }
   const pick = (re: RegExp) => [...parsed.entries()].filter(([f]) => re.test(f)).sort(([a], [b]) => a.localeCompare(b))
 
-  const data: GameData = { units: new Map(), enemies: new Map(), maps: new Map(), waves: new Map(), difficulty: new Map() }
+  const data: GameData = { units: new Map(), enemies: new Map(), maps: new Map(), waves: new Map(), difficulty: new Map(), story: [] }
   for (const [, r] of pick(/\/units\/[^/]+\.json$/)) {
     const u = readUnit(r, r.value)
     if (data.units.has(u.id)) r.err(['id'], `중복 유닛 id "${u.id}"`)
@@ -782,6 +891,22 @@ export function loadGameData(files: Record<string, string>): GameData {
     if (!data.difficulty.has(w.difficulty)) r.err(['difficulty'], `없는 난이도 "${w.difficulty}"`)
     void file
     data.waves.set(`${w.map}_${w.difficulty}`, w)
+  }
+  for (const [, r] of pick(/\/story\/[^/]+\.json$/)) {
+    const list = readStory(r, r.value)
+    const ids = new Set(data.story.map((x) => x.id))
+    list.forEach((e, i) => {
+      const p: JPath = ['entries', i]
+      if (ids.has(e.id)) r.err([...p, 'id'], `중복 이야기 id "${e.id}"`)
+      ids.add(e.id)
+      // references must point at real things
+      const t = e.trigger as Record<string, unknown> | undefined
+      if (t && typeof t.enemy === 'string' && !data.enemies.has(t.enemy)) r.err([...p, 'trigger', 'enemy'], `없는 적 "${t.enemy}"`)
+      if (e.channel === 'codex' && e.subject && !data.units.has(e.subject) && !data.enemies.has(e.subject)) r.err([...p, 'subject'], `없는 유닛·적 "${e.subject}"`)
+      if (e.channel === 'prop' && e.subject && e.subject !== 'core' && ![...data.maps.values()].some((m) => m.props.some((pp) => pp.id === e.subject)))
+        r.err([...p, 'subject'], `맵에 없는 소품 "${e.subject}"`)
+    })
+    data.story.push(...list)
   }
   if (issues.length) throw new DataError(issues)
   return data

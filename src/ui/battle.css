@@ -717,3 +717,218 @@ button {
   grid-template-columns: 1fr 1fr;
   min-width: 340px;
 }
+
+/* ---------------------------------------------------------------- story (story.md 8) */
+/* radio: bottom-left band, speaker + one line (8-4). Lifted above the banner / open panel in code. */
+.radio {
+  position: absolute;
+  left: calc(16px + var(--sal));
+  bottom: calc(28px + var(--sab));
+  max-width: min(460px, 60%);
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 14px 8px 14px;
+  pointer-events: none !important;
+  animation: band-in 160ms ease-out;
+}
+.radio .who {
+  flex: none;
+  color: var(--cyan);
+}
+.radio .txt {
+  font-size: var(--t13);
+  line-height: 1.45;
+}
+/* GENESIS broadcast (8-7): #EDF2F6 text, a 1px #FF5757 line under it, no panel chrome */
+.broadcast {
+  position: absolute;
+  left: 50%;
+  top: 60px;
+  transform: translateX(-50%);
+  max-width: min(640px, 80%);
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 4px 6px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border-bottom: 1px solid var(--red);
+  color: var(--text);
+  font-family: var(--f-mono);
+  font-size: var(--t13);
+  pointer-events: none !important;
+  animation: band-in 240ms ease-out;
+}
+.broadcast .lbl {
+  color: var(--red);
+}
+@keyframes band-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--bx, 0), 6px);
+  }
+}
+.broadcast {
+  --bx: -50%;
+}
+/* new-enemy card (8-6): top-right, dismissable, never blocks the map behind it */
+.card {
+  position: absolute;
+  right: 16px;
+  top: 64px;
+  width: 300px;
+  padding: 12px 14px 14px 16px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.card .hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.card .hd .lbl {
+  color: var(--red);
+}
+.card .x {
+  width: 44px;
+  height: 44px;
+  margin: -10px -10px -10px 0;
+}
+.card h3,
+.codex h3 {
+  margin: 0;
+  font-size: var(--t15);
+  font-weight: 600;
+}
+.card dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 4px 8px;
+  font-size: var(--t13);
+}
+.card dt {
+  color: var(--text-2);
+}
+.card dd {
+  margin: 0;
+}
+.card .maru,
+.codex .spec {
+  margin: 0;
+  font-size: var(--t11);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+/* codex card (8-11, 8-14): long-press; any tap closes it */
+.codex {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  transform: translate(-50%, -100%);
+  width: min(400px, 80%);
+  padding: 14px 16px 12px 18px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none !important;
+}
+.codex.below {
+  transform: translate(-50%, 0);
+}
+.codex .body {
+  margin: 0;
+  font-size: var(--t13);
+  line-height: 1.6;
+}
+.codex .hint {
+  color: var(--text-dim);
+}
+/* result + logs */
+.sheet .genesis {
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--red);
+  font-family: var(--f-mono);
+  font-size: var(--t11);
+  line-height: 1.5;
+}
+.sheet .genesis .lbl {
+  color: var(--red);
+}
+.sheet .summary {
+  margin: 0;
+  font-size: var(--t13);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.sheet.logs {
+  width: min(760px, calc(100% - 96px));
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: auto auto 1fr auto;
+  max-height: calc(100% - 96px);
+}
+.sheet.logs > .lbl,
+.sheet.logs > h2,
+.sheet.logs > .menu {
+  grid-column: 1 / -1;
+}
+.loglist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.logitem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 12px;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-left: 2px solid transparent;
+  color: var(--text);
+}
+.logitem[aria-pressed='true'] {
+  border-left-color: var(--cyan);
+}
+.logitem:disabled {
+  color: var(--text-dim);
+}
+.logitem small {
+  font-size: var(--t11);
+}
+.logitem .new {
+  color: var(--cyan);
+}
+.logbody {
+  margin: 0;
+  padding: 12px 16px;
+  min-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  line-height: 1.7;
+}
+.logbody.mono {
+  font-family: var(--f-mono);
+  font-size: var(--t11);
+}
+.logbody.sans {
+  font-family: var(--f-kr);
+  font-size: var(--t13);
+}
+/* the card never swallows a tap meant for the map under it; only its close button is live */
+.card {
+  pointer-events: none !important;
+}
+.card .x {
+  pointer-events: auto;
+}

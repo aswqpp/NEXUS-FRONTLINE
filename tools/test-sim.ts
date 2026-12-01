@@ -696,6 +696,96 @@ test('데이터: role commander와 commander 블록은 함께', () => {
   assert.throws(() => loadGameData(files), (e: Error) => e instanceof DataError && /kestrel\.json:\d+ role/.test(e.message))
 })
 
+// ------------------------------------------------------------------ story (story.md §8-9)
+import { StoryDirector, defeatSummary, type StoryOut } from '../src/game/story.ts'
+import { rankedCells } from './depth.ts'
+
+const storyRun = (strong: boolean) => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  const dir = new StoryDirector(data, s)
+  const outs: (StoryOut & { wave: number; tick: number })[] = []
+  if (strong) {
+    s.credits = 1e6
+    const ranked = rankedCells(data, s)
+    s.command({ t: 'place', unit: 'kestrel', cx: 12, cy: 5 })
+    const team = ['sentinel', 'sentinel', 'arc', 'arc', 'railx', 'railx', 'cryo', 'sentinel', 'arc', 'railx', 'cryo', 'sentinel']
+    for (const id of team) {
+      const c = ranked.get(id)!.find(([x, y]) => s.canPlace(id, x, y).ok)!
+      s.command({ t: 'place', unit: id, cx: c[0], cy: c[1] })
+    }
+    // C1 detection on two SENTINELs, firepower paths on the rest
+    let det = 0
+    for (const u of s.units) {
+      if (u.def.commander) continue
+      const path = u.def.id === 'cryo' ? 'B' : u.def.id === 'sentinel' && det++ < 2 ? 'C' : 'A'
+      for (let k = 0; k < 4; k++) s.command({ t: 'upgrade', id: u.id, path })
+    }
+    s.credits = 0
+  }
+  const take = () => {
+    for (const o of dir.observe(s.events)) outs.push({ ...o, wave: s.wave, tick: s.tick })
+    s.events.length = 0
+  }
+  take()
+  while (s.state !== 'won' && s.state !== 'lost' && s.tick < 60 * 60 * 40) {
+    if (s.canStartWave && !s.busy) s.command({ t: 'wave' })
+    take()
+    s.step()
+    take()
+  }
+  return { s, dir, outs }
+}
+
+test('이야기: 웨이브 시작 무전 1회씩, 반응 무전은 웨이브당 1회까지, 카드는 그 웨이브 시작 전', () => {
+  const { s, outs } = storyRun(true)
+  assert.equal(s.state, 'won', `strong scripted team should win (wave ${s.wave}, core ${s.core})`)
+  const radio = outs.filter((o) => o.kind === 'radio')
+  for (let w = 1; w <= 20; w++) assert.equal(radio.filter((o) => o.entry.trigger?.type === 'waveStart' && o.wave === w).length, 1, `W${w} line`)
+  const reactPerWave = new Map<number, number>()
+  for (const o of radio) if (o.entry.reactive) reactPerWave.set(o.wave, (reactPerWave.get(o.wave) ?? 0) + 1)
+  for (const [w, n] of reactPerWave) assert.ok(n <= 1, `wave ${w}: ${n} reactive lines`)
+  assert.ok(radio.some((o) => o.entry.id === 'c1_k_placed'), 'KESTREL placement line')
+  // each card before the first wave that has its enemy
+  for (const c of outs.filter((o) => o.kind === 'card')) {
+    const first = s.waveSet.waves.findIndex((w) => w.groups.some((g) => g.enemy === (c as { enemy: string }).enemy)) + 1
+    assert.ok(c.wave < first, `${c.entry.id} shown at wave ${c.wave}, enemy arrives in W${first}`)
+  }
+  assert.equal(outs.filter((o) => o.kind === 'card').length, 6)
+  const bc = outs.filter((o) => o.kind === 'broadcast').map((o) => [o.entry.id, o.wave])
+  assert.deepEqual(bc, [['c1_bc_w10', 10], ['c1_bc_w20', 20], ['c1_bc_win', 20]])
+  assert.ok(radio.some((o) => o.entry.id === 'c1_kill10') && radio.some((o) => o.entry.id === 'c1_kill20'))
+})
+
+test('이야기: 기록 해금 — 클리어 L1, 10웨이브 보스 L2, 코어 손상 10 이하 L3, 이미 가진 기록은 다시 안 나옴', () => {
+  const { dir, outs } = storyRun(true)
+  const got = outs.filter((o) => o.kind === 'unlock').map((o) => o.entry.id)
+  assert.ok(got.includes('c1_log_L1') && got.includes('c1_log_L2'))
+  assert.equal(got.includes('c1_log_L3'), dir.damageTaken <= 10)
+  assert.equal(got.includes('c1_log_L4'), false) // HARD only
+  const s2 = new Sim(data, 'neon_district', 'normal')
+  const d2 = new StoryDirector(data, s2, { ownedLogs: ['c1_log_L1'] })
+  s2.state = 'won'
+  const again = d2.observe([{ e: 'end', won: true }]).filter((o) => o.kind === 'unlock').map((o) => o.entry.id)
+  assert.equal(again.includes('c1_log_L1'), false)
+})
+
+test('이야기: 패배 방송 문구와 재도전 요약', () => {
+  const { s, outs } = storyRun(false)
+  assert.equal(s.state, 'lost')
+  const lose = outs.find((o) => o.entry.id === 'c1_bc_lose')!
+  const pct = Math.round(s.evacuation() * 100)
+  assert.equal((lose as { text: string }).text, `7구역 회수 완료. 대피 완료율 ${pct}%. 해원 전력 수요 −${(s.evacuation() * 2.1).toFixed(1)}%.`)
+  assert.match(defeatSummary(s)!, /^웨이브 \d+, .+에게 코어 손상의 \d+%\. .+ 계열이 부족했다\.$/)
+  // with nothing built, the first-damage line comes, and only one reactive line per wave
+  assert.ok(outs.some((o) => o.entry.id === 'c1_r_core_first'))
+})
+
+test('이야기 데이터: 없는 적을 가리키면 파일과 줄 번호', () => {
+  const files = readDataFiles()
+  files['data/story/c1.json'] = files['data/story/c1.json'].replace('"enemy": "v09"', '"enemy": "v99"')
+  assert.throws(() => loadGameData(files), (e: Error) => e instanceof DataError && /c1\.json:\d+ .*없는 적 "v99"/.test(e.message))
+})
+
 if (failed) {
   console.log(`\n${failed}개 실패`)
   process.exit(1)

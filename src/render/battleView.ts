@@ -198,6 +198,32 @@ export class BattleView {
       g.rect(nx - 0.3, ny - 0.3, 0.6, 0.6).fill(hex(MAT.gun.base)).stroke({ width: lw, color: hex(MAT.gun.light) })
       g.rect(nx - 0.08, ny - 0.08, 0.16, 0.16).fill(hex(C.textDim))
     }
+    // story props (story.md 8-14): small, low-contrast details a curious player long-presses
+    for (const pr of m.def.props) {
+      const [px0, py0] = pr.cell
+      const x = px0 + 0.5
+      const y = py0 + 0.5
+      const col = hex(C.text2)
+      if (pr.id === 'notice') {
+        g.rect(x - 0.08, y - 0.05, 0.04, 0.4).fill(hex(MAT.frame.shadow))
+        g.rect(x - 0.24, y - 0.3, 0.48, 0.3).fill(hex(MAT.frame.light)).stroke({ width: lw, color: col })
+        for (const yy of [-0.22, -0.15, -0.08]) g.rect(x - 0.18, y + yy, 0.3, lw * 1.5).fill(hex(MAT.frame.shadow))
+      } else if (pr.id === 'billboard') {
+        g.rect(x - 0.42, y - 0.18, 0.84, 0.36).fill(hex('#0E1216')).stroke({ width: lw, color: col })
+        g.rect(x - 0.36, y - 0.12, 0.3, 0.24).stroke({ width: lw, color: hex(C.textDim) })
+      } else if (pr.id === 'shutter') {
+        g.rect(x - 0.3, y - 0.3, 0.6, 0.6).fill(hex(MAT.frame.base))
+        for (let k = 0; k < 4; k++) g.rect(x - 0.3, y - 0.3 + k * 0.08, 0.6, lw * 1.5).fill(hex(MAT.frame.light))
+        g.rect(x - 0.3, y + 0.02, 0.6, 0.28).fill(hex('#0B0E12'))
+      } else if (pr.id === 'junction') {
+        g.rect(x - 0.2, y - 0.26, 0.4, 0.52).fill(hex(MAT.gun.shadow)).stroke({ width: lw, color: col })
+        g.moveTo(x - 0.2, y - 0.26).lineTo(x - 0.42, y - 0.1).stroke({ width: lw * 2, color: col }) // torn-open door
+        g.moveTo(x - 0.05, y + 0.26).lineTo(x - 0.12, y + 0.42).moveTo(x + 0.06, y + 0.26).lineTo(x + 0.14, y + 0.4).stroke({ width: lw, color: hex(C.textDim) })
+      } else if (pr.id === 'bag') {
+        g.rect(x - 0.14, y - 0.08, 0.28, 0.22).fill(hex(MAT.hull.shadow)).stroke({ width: lw, color: col })
+        g.moveTo(x - 0.07, y - 0.08).lineTo(x - 0.07, y - 0.16).lineTo(x + 0.07, y - 0.16).lineTo(x + 0.07, y - 0.08).stroke({ width: lw, color: col })
+      }
+    }
     // core: district substation
     const c = m.def.core
     g.rect(c.x + 0.1, c.y + 0.1, c.w - 0.2, c.h - 0.2).fill(hex(MAT.frame.base))
