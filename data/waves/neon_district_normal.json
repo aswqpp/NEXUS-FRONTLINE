@@ -3,7 +3,7 @@
   "difficulty": "normal",
   "inflationBase": 20,
   "hpLinear": 0.09,
-  "hpQuad": 0.002,
+  "hpQuad": 0.004,
   "waves": [
     {
       "groups": [

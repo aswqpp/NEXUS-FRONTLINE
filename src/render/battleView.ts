@@ -43,8 +43,11 @@ export interface Preview {
   footprint?: number
 }
 
+/** Commander targeting preview: a span of path (연안 포격) or a destination cell (이동). */
+export type AimPreview = { kind: 'strike'; ok: boolean; from: number; to: number } | { kind: 'move'; ok: boolean; cx: number; cy: number }
+
 interface Fx {
-  kind: 'rail' | 'chain' | 'pulse' | 'spark' | 'debris' | 'leak' | 'muzzle' | 'warn' | 'disrupt'
+  kind: 'rail' | 'chain' | 'pulse' | 'spark' | 'debris' | 'leak' | 'muzzle' | 'warn' | 'disrupt' | 'strike' | 'level'
   ttl: number
   life: number
   a: number[]
@@ -63,6 +66,7 @@ export class BattleView {
   showGrid = false
   selected: number | null = null
   preview: Preview | null = null
+  aim: AimPreview | null = null
   private sim!: Sim
   private host!: HTMLElement
   /** decorative effects are thinned at 2x/3x (14장) */
@@ -251,6 +255,14 @@ export class BattleView {
         case 'disrupt':
           this.fx.push({ kind: 'disrupt', ttl: 0.6, life: 0.6, a: [ev.x, ev.y, ev.r] })
           break
+        case 'strike':
+          this.fx.push({ kind: 'strike', ttl: 0.7, life: 0.7, a: [ev.from, ev.to] })
+          break
+        case 'levelUp': {
+          const u = this.sim.units.find((x) => x.id === ev.unit)
+          if (u) this.fx.push({ kind: 'level', ttl: 0.8, life: 0.8, a: [u.x, u.y] })
+          break
+        }
         case 'leak': {
           const [cx, cy] = this.sim.map.coreCenter
           this.fx.push({ kind: 'leak', ttl: 0.5, life: 0.5, a: [cx, cy] })
@@ -275,7 +287,33 @@ export class BattleView {
     const g = this.overlay
     g.clear()
     const sel = this.selected !== null ? this.sim.units.find((u) => u.id === this.selected) : undefined
-    if (sel) this.rangeCircle(g, sel.x, sel.y, this.sim.range(sel), px, sel.def.role !== 'attack')
+    if (sel) this.rangeCircle(g, sel.x, sel.y, this.sim.range(sel), px, sel.def.role !== 'attack' && sel.def.role !== 'commander')
+    // command units: landing pad on the anchor cell, patrol track when selected
+    for (const u of this.sim.units) {
+      if (!u.def.commander) continue
+      g.rect(u.cx + 0.12, u.cy + 0.12, 0.76, 0.76).stroke({ width: px, color: hex(C.gold), alpha: 0.55 })
+      if (u === sel) {
+        const P = u.def.commander.patrol
+        g.moveTo(u.cx + 0.5 - u.axis[0] * P, u.cy + 0.5 - u.axis[1] * P).lineTo(u.cx + 0.5 + u.axis[0] * P, u.cy + 0.5 + u.axis[1] * P)
+        g.stroke({ width: px * 1.5, color: hex(C.gold), alpha: 0.7 })
+      }
+    }
+    // 구조 신호: a gold frame around the core while it holds
+    const now = this.sim.time
+    if (this.sim.beaconUntil > now) {
+      const [cx, cy] = this.sim.map.coreCenter
+      const r = 1.25 + 0.05 * Math.sin(now * 6)
+      g.rect(cx - r, cy - r, 2 * r, 2 * r).stroke({ width: px * 2, color: hex(C.gold), alpha: 0.9 })
+    }
+    const a = this.aim
+    if (a?.kind === 'strike') {
+      this.pathSpan(g, a.from, a.to)
+      g.stroke({ width: 0.5, color: hex(a.ok ? C.gold : C.red), alpha: 0.3 })
+      this.pathSpan(g, a.from, a.to)
+      g.stroke({ width: px * 2, color: hex(a.ok ? C.gold : C.red), alpha: 0.9 })
+    } else if (a?.kind === 'move') {
+      g.rect(a.cx, a.cy, 1, 1).stroke({ width: px * 1.5, color: hex(a.ok ? C.gold : C.red) })
+    }
     const p = this.preview
     if (p) {
       const f = p.footprint ?? 1
@@ -296,6 +334,19 @@ export class BattleView {
         g.stroke({ width: px, color: hex(C.red), alpha: 0.8 })
       }
     }
+  }
+
+  /** Polyline along the path between two path distances. */
+  private pathSpan(g: Graphics, from: number, to: number) {
+    const p = { x: 0, y: 0, angle: 0 }
+    this.sim.map.posAt(from, p)
+    g.moveTo(p.x, p.y)
+    for (let d = from + 0.25; d < to; d += 0.25) {
+      this.sim.map.posAt(d, p)
+      g.lineTo(p.x, p.y)
+    }
+    this.sim.map.posAt(to, p)
+    g.lineTo(p.x, p.y)
   }
 
   private rangeCircle(g: Graphics, x: number, y: number, r: number, px: number, dashed: boolean) {
@@ -415,7 +466,7 @@ export class BattleView {
 
   private drawUnit(g: Graphics, u: Unit, px: number, selected: boolean) {
     const recoil = u.fired < 7 ? (7 - u.fired) * 0.006 : 0
-    this.drawUnitShape(g, u.def.id, u.x, u.y, u.angle, px, recoil, 1, u.levels)
+    this.drawUnitShape(g, u.def.id, u.x, u.y, u.angle, px, recoil, 1, u.def.commander ? [u.level, 0, 0] : u.levels)
     const now = this.sim.time
     if (u.stallUntil > now) {
       // overheated: three short heat lines above the unit (shape, not colour alone)
@@ -465,6 +516,21 @@ export class BattleView {
       x0 + c, y0, x1 - c, y0, x1, y0 + c, x1, y1 - c, x1 - c, y1, x0 + c, y1, x0, y1 - c, x0, y0 + c,
     ]
     const fill = (pts: number[], color: string) => g.poly(pts).fill({ color: hex(color), alpha }).stroke({ width: px, color: hex(MAT.frame.seam), alpha })
+    if (id === 'kestrel') {
+      // coastal patrol craft, top view, nose along `angle`. lv[0] = commander level:
+      // 5 side sensor pods, 10 extended main wing, 15 rear booster, 20 gold command stripe (08장)
+      const L = lv[0]
+      g.poly(R([0.3, 0.12, -0.2, 0.36, -0.3, 0.12, -0.3, -0.12, -0.2, -0.36, 0.3, -0.12])).fill({ color: 0x000000, alpha: 0.25 * alpha })
+      const span = L >= 10 ? 0.5 : 0.38
+      fill(R([0.06, 0.05, -0.12, span, -0.22, span, -0.14, 0.05, -0.14, -0.05, -0.22, -span, -0.12, -span, 0.06, -0.05]), MAT.frame.base)
+      if (L >= 5) for (const yy of [-0.22, 0.22]) fill(R(ch(-0.08, yy - 0.04, 0.1, yy + 0.04, 0.02)), MAT.gun.light)
+      if (L >= 15) for (const yy of [-0.09, 0.09]) fill(R(ch(-0.42, yy - 0.04, -0.3, yy + 0.04, 0.01)), MAT.gun.base)
+      fill(R([0.44 - recoil, 0, 0.3, 0.08, -0.34, 0.07, -0.38, 0, -0.34, -0.07, 0.3, -0.08]), MAT.hull.base)
+      fill(R([-0.26, 0.04, -0.38, 0.16, -0.42, 0.16, -0.36, 0, -0.42, -0.16, -0.38, -0.16, -0.26, -0.04]), MAT.hull.shadow)
+      if (L >= 20) g.poly(R([0.2, 0.012, -0.3, 0.012, -0.3, -0.012, 0.2, -0.012])).fill({ color: hex(C.gold), alpha })
+      g.poly(R([0.3, 0.035, 0.2, 0.035, 0.2, -0.035, 0.3, -0.035])).fill({ color: hex(C.cyan), alpha })
+      return
+    }
     if (id === 'reactor') {
       // 2x2 trailer generator: chassis, tow hitch (original equipment), engine block, exhaust, core window
       fill(ch(x - 0.85, y - 0.7, x + 0.85, y + 0.7, 0.12), MAT.frame.base)
@@ -609,6 +675,25 @@ export class BattleView {
           break
         case 'leak':
           g.rect(f.a[0] - 1, f.a[1] - 1, 2, 2).stroke({ width: px * 2, color: hex(C.red), alpha: t })
+          break
+        case 'strike': {
+          // the barrage walks along the span, then the span glows out
+          this.pathSpan(g, f.a[0], f.a[1])
+          g.stroke({ width: 0.7 * t + 0.1, color: hex(C.gold), alpha: 0.35 * t })
+          const p = { x: 0, y: 0, angle: 0 }
+          const n = Math.max(2, Math.round((f.a[1] - f.a[0]) * 1.5))
+          for (let k = 0; k < n; k++) {
+            const lt = (1 - t) * 1.6 - k / n
+            if (lt < 0 || lt > 0.6) continue
+            this.sim.map.posAt(f.a[0] + ((k + 0.5) / n) * (f.a[1] - f.a[0]), p)
+            strokeArc(g, p.x, p.y, 0.2 + lt * 0.9, 0, Math.PI * 2)
+          }
+          g.stroke({ width: px * 2, color: hex(C.text), alpha: 0.8 })
+          break
+        }
+        case 'level':
+          strokeArc(g, f.a[0], f.a[1], 0.5 + (1 - t) * 0.6, 0, Math.PI * 2)
+          g.stroke({ width: px * 2, color: hex(C.gold), alpha: t })
           break
       }
     }

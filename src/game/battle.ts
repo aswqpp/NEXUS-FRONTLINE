@@ -7,7 +7,7 @@ import type { GameData, PathId, UnitDef } from '../sim/data.ts'
 import { DT, PRIORITIES, Sim, type Command, type Priority, type Unit } from '../sim/sim.ts'
 
 const PRIO_LABEL: Record<Priority, string> = { first: '선두', last: '마지막', strong: '강한 적', close: '가까운 적' }
-const ROLE_LABEL = { attack: '공격', control: '제어', support: '지원' } as const
+const ROLE_LABEL = { attack: '공격', control: '제어', support: '지원', commander: '지휘' } as const
 const DTYPE_LABEL = { kinetic: '운동', energy: '에너지', electric: '전기', explosive: '폭발' } as const
 const TIER_NAME = ['PROTOTYPE', 'ENHANCED', 'ADVANCED', 'MK-II EVOLUTION', 'SPECIALIZED', 'APEX EVOLUTION', 'SINGULARITY']
 const PATH_LABEL: Record<PathId, string> = { A: '화력', B: '제어', C: '유틸리티' }
@@ -31,6 +31,8 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return e
 }
 
+/** Commander targeting: a path point for 연안 포격, a free cell for 이동. Tap sets, confirm acts. */
+type Aim = { kind: 'strike' | 'move'; unit: number; cx: number; cy: number; has: boolean }
 type Placement = { unit: string; mode: 'drag' | 'tap'; cx: number; cy: number; has: boolean; pointer?: number }
 
 export class Battle {
@@ -40,6 +42,7 @@ export class Battle {
   speed = 1
   paused = false
   private placement: Placement | null = null
+  private aim: Aim | null = null
   private selected: number | null = null
   private sellArmed: { id: number; until: number } | null = null
   private filters = new Set(['attack', 'control', 'support'])
@@ -91,7 +94,7 @@ export class Battle {
       if (document.hidden && !this.ended) this.setPaused(true)
     })
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') this.cancelPlacement() || this.setPaused(!this.paused)
+      if (e.key === 'Escape') this.cancelAim() || this.cancelPlacement() || this.setPaused(!this.paused)
     })
     this.last = performance.now()
     requestAnimationFrame(this.frame)
@@ -146,7 +149,7 @@ export class Battle {
       filters.append(b)
     }
     rail.append(filters)
-    const order = ['attack', 'control', 'support']
+    const order = ['commander', 'attack', 'control', 'support']
     const defs = [...this.data.units.values()].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.cost - b.cost)
     for (const def of defs) {
       const b = h('button', { class: 'ubtn', 'data-id': def.id, 'aria-label': def.name })
@@ -286,11 +289,14 @@ export class Battle {
     set('b-speed', `${this.speed}×`)
     for (const [id, b] of this.railBtns) {
       const def = this.data.units.get(id)!
-      b.hidden = !this.filters.has(def.role)
-      const poor = s.credits < def.cost
+      b.hidden = def.role !== 'commander' && !this.filters.has(def.role)
+      const taken = !!def.commander && s.units.some((u) => u.def.commander)
+      b.classList.toggle('taken', taken)
+      b.disabled = taken
+      const poor = !taken && s.credits < def.cost
       b.classList.toggle('poor', poor)
       b.classList.toggle('armed', this.placement?.unit === id)
-      const price = poor ? `${def.cost} −${def.cost - s.credits}` : String(def.cost)
+      const price = taken ? '배치됨' : poor ? `${def.cost} −${def.cost - s.credits}` : String(def.cost)
       const pe = b.querySelector('.price')!
       if (pe.textContent !== price) pe.textContent = price
     }
@@ -337,6 +343,8 @@ export class Battle {
     const tags: string[] = [b.elevated ? '높이 있음' : u.buffs.elevated ? '높이(공유)' : '높이 없음']
     if (b.armorPen > 0) tags.push(`장갑 관통 ${Math.round(b.armorPen * 100)}%`)
     if (sim.detects(u)) tags.push(b.detect ? '은폐 탐지' : '은폐 탐지(공유)')
+    if (u.def.commander) tags.push('판매 불가')
+    const cd = u.def.commander
     const tier = sim.tier(u)
     const armed = this.sellArmed?.id === u.id
     const value = sim.sellValue(u)
@@ -354,16 +362,16 @@ export class Battle {
     if (sim.attackSpeedBonus(u) >= 0.8 - 1e-9) buffs.push('공격 속도 상한 +80% 도달')
     this.sel.innerHTML = `<div class="body">
       <div class="sel-l">
-        <div class="sel-name"><h2>${u.def.name}</h2><span class="lbl">TIER ${tier} · ${TIER_NAME[tier]}</span></div>
+        <div class="sel-name"><h2>${u.def.name}</h2><span class="lbl">${cd ? `LV ${u.level} / ${cd.maxLevel} · 지휘 기체` : `TIER ${tier} · ${TIER_NAME[tier]}`}</span></div>
         <div class="kv">${stats.map(([k, v]) => `<div><span class="lbl">${k}</span><b>${v}</b></div>`).join('')}</div>
         <div class="buffs">${tags.join(' · ')}${buffs.length ? `<br><span class="lbl">받는 강화</span> ${buffs.join(' · ')}` : ''}</div>
         ${b.kind === 'pulse' ? '' : `<div class="prio">${PRIORITIES.map((p) => `<button data-p="${p}" aria-pressed="${u.priority === p}">${PRIO_LABEL[p]}</button>`).join('')}</div>`}
       </div>
-      <div class="sel-m">${hasPaths ? (['A', 'B', 'C'] as PathId[]).map((p) => `<button class="up" data-path="${p}"></button>`).join('') : `<span class="lbl">${u.def.code} · ${ROLE_LABEL[u.def.role]}</span><p>${u.def.summary}</p>`}</div>
+      <div class="sel-m">${cd ? this.levelTrack(u) : hasPaths ? (['A', 'B', 'C'] as PathId[]).map((p) => `<button class="up" data-path="${p}"></button>`).join('') : `<span class="lbl">${u.def.code} · ${ROLE_LABEL[u.def.role]}</span><p>${u.def.summary}</p>`}</div>
       <div class="sel-r">
-        <div class="acts"></div>
+        <div class="acts${u.def.commander ? ' grid2' : ''}"></div>
         <div class="kv"><div><span class="lbl">누적 피해</span><b data-live="dmg"></b></div><div><span class="lbl">처치</span><b data-live="kills"></b></div></div>
-        <button class="btn sell${armed ? ' armed' : ''}" data-sell>${armed ? `판매 확정 +${value}` : `판매 +${value}`}</button>
+        ${cd ? '' : `<button class="btn sell${armed ? ' armed' : ''}" data-sell>${armed ? `판매 확정 +${value}` : `판매 +${value}`}</button>`}
       </div>
     </div>`
     this.rowSig = {}
@@ -384,7 +392,7 @@ export class Battle {
         this.renderSelection()
       }),
     )
-    this.sel.querySelector('[data-sell]')!.addEventListener('click', () => {
+    this.sel.querySelector('[data-sell]')?.addEventListener('click', () => {
       if (this.sellArmed?.id === u.id && performance.now() <= this.sellArmed.until) {
         this.cmd({ t: 'sell', id: u.id })
         this.select(null)
@@ -430,6 +438,16 @@ export class Battle {
     const k = this.sel.querySelector('[data-live="kills"]')
     if (d) d.textContent = Math.round(u.damage).toLocaleString('en-US')
     if (k) k.textContent = String(u.kills)
+    if (u.def.commander) {
+      const sig = `${u.level}|${Math.floor(u.xp)}`
+      const lt = this.sel.querySelector<HTMLElement>('.lvl')
+      if (lt && lt.dataset.sig !== sig) {
+        if (Number(lt.dataset.level) !== u.level) return this.renderSelection() // stats and milestones changed
+        lt.dataset.sig = sig
+        lt.querySelector<HTMLElement>('.xpbar i')!.style.width = `${(100 * u.xp) / Math.max(1, this.sim.xpNeed(u))}%`
+        lt.querySelector('.xpn')!.textContent = u.level >= u.def.commander.maxLevel ? '최대 레벨' : `${Math.floor(u.xp)} / ${this.sim.xpNeed(u)} XP`
+      }
+    }
     this.sel.querySelectorAll<HTMLButtonElement>('.up').forEach((b) => this.renderUpgradeRow(b, u))
     this.renderActions(u)
   }
@@ -445,8 +463,20 @@ export class Battle {
     if (od.supplier) acts.push({ key: 'od', label: `고출력 · ${od.cost} EN`, ok: od.ok, why: od.reason ?? '10초 공격 속도·피해 상승' })
     for (const a of sim.abilitiesOf(u)) {
       const st = sim.abilityStatus(u, a.id)
-      const label = a.id === 'trade' ? `전력 거래 · ${a.energy} EN → ${a.params.credits} CR` : a.id
-      acts.push({ key: `ab:${a.id}`, label, ok: st.ok, why: st.reason ?? `웨이브당 ${a.params.perWave ?? '∞'}회` })
+      const cd = u.def.commander?.abilities.find((x) => x.id === a.id)
+      const label = a.id === 'trade' ? `전력 거래 · ${a.energy} EN → ${a.params.credits} CR` : cd ? `${cd.name} · ${a.energy} EN` : a.id
+      const why =
+        st.reason ??
+        (a.id === 'strike'
+          ? `경로 ${a.params.length}칸, 폭발 ${Math.round(a.params.damage * (1 + a.params.perLevel * u.level) * a.params.mul)}`
+          : a.id === 'beacon'
+            ? `${a.params.time}초 코어 피해 −${Math.round(a.params.reduction * 100)}%`
+            : `웨이브당 ${a.params.perWave ?? '∞'}회`)
+      acts.push({ key: `ab:${a.id}`, label, ok: st.ok, why })
+    }
+    if (u.def.commander) {
+      const mv = sim.moveStatus(u)
+      acts.push({ key: 'move', label: `이동 · ${u.def.commander.moveCost} CR`, ok: mv.ok, why: mv.reason ?? '웨이브당 1회' })
     }
     const sig = acts.map((a) => `${a.key}|${a.ok}|${a.why}|${a.label}`).join(';')
     if (sig === this.actSig && box.childElementCount === acts.length) return
@@ -458,11 +488,127 @@ export class Battle {
       b.addEventListener('click', () => {
         const k = b.dataset.act!
         if (k === 'od') this.cmd({ t: 'overdrive', id: u.id })
+        else if (k === 'move' || k === 'ab:strike') return this.startAim(k === 'move' ? 'move' : 'strike', u.id)
         else this.cmd({ t: 'ability', id: u.id, ability: k.slice(3) })
         this.actSig = ''
         this.renderSelection()
       }),
     )
+  }
+
+  /** Middle column for a command unit: XP toward the next level and the four milestones. */
+  private levelTrack(u: Unit): string {
+    const cd = u.def.commander!
+    const need = this.sim.xpNeed(u)
+    const max = u.level >= cd.maxLevel
+    const next = cd.milestones.find((m) => m.level > u.level)
+    const rows = cd.milestones
+      .map((m) => `<li class="${m.level <= u.level ? 'on' : m === next ? 'next' : ''}"><b>LV ${m.level}</b><span>${m.text}</span></li>`)
+      .join('')
+    return `<div class="lvl" data-level="${u.level}" data-sig="">
+      <div class="xprow"><span class="lbl">경험치</span><span class="xpn mono">${max ? '최대 레벨' : `${Math.floor(u.xp)} / ${need} XP`}</span></div>
+      <i class="xpbar"><i style="width:${max ? 100 : (100 * u.xp) / need}%"></i></i>
+      <p class="xphint">웨이브 종료 +${cd.xpWave} · 사거리 안 처치 +${cd.xpKill} · 보스 +${cd.xpBoss} · 레벨마다 피해 +${Math.round(cd.damagePerLevel * 100)}%</p>
+      <ol class="miles">${rows}</ol>
+    </div>`
+  }
+
+  // ------------------------------------------------------------------ commander targeting
+
+  private startAim(kind: Aim['kind'], unit: number) {
+    this.cancelPlacement()
+    this.aim = { kind, unit, cx: 0, cy: 0, has: false }
+    this.view.showGrid = kind === 'move'
+    this.sel.classList.remove('open') // the map needs the room; the banner sits where the panel was
+    this.aimUi()
+  }
+
+  private cancelAim(): boolean {
+    if (!this.aim) return false
+    this.aim = null
+    this.view.aim = null
+    this.view.showGrid = false
+    this.aimUi()
+    this.sel.classList.toggle('open', this.selected !== null)
+    this.actSig = ''
+    this.renderSelection()
+    return true
+  }
+
+  /** Whether the current aim point is valid, and why not. */
+  private aimCheck(): { ok: boolean; reason?: string; from?: number; to?: number } {
+    const a = this.aim!
+    const s = this.sim
+    const u = s.units.find((x) => x.id === a.unit)
+    if (!u) return { ok: false, reason: '유닛 없음' }
+    if (!a.has) return { ok: false }
+    if (a.kind === 'move') return s.moveStatus(u, a.cx, a.cy)
+    const st = s.abilityStatus(u, 'strike')
+    if (!st.ok) return { ok: false, reason: st.reason }
+    const x = a.cx + 0.5
+    const y = a.cy + 0.5
+    if (s.map.distToPath(x, y) > 1) return { ok: false, reason: '경로 위나 바로 옆을 지정' }
+    const d0 = s.map.project(x, y)
+    const half = st.def!.params.length / 2
+    return { ok: true, from: Math.max(0, d0 - half), to: Math.min(s.map.length, d0 + half) }
+  }
+
+  private fireAim() {
+    const a = this.aim
+    if (!a || !this.aimCheck().ok) return
+    const ok =
+      a.kind === 'move'
+        ? this.cmd({ t: 'move', id: a.unit, cx: a.cx, cy: a.cy })
+        : this.cmd({ t: 'ability', id: a.unit, ability: 'strike', at: [a.cx + 0.5, a.cy + 0.5] })
+    if (ok) this.cancelAim()
+  }
+
+  private aimUi() {
+    const a = this.aim
+    if (!a) {
+      if (!this.placement) this.placeUi()
+      return
+    }
+    const v = this.aimCheck()
+    this.view.aim = a.has ? (a.kind === 'strike' ? { kind: 'strike', ok: v.ok, from: v.from ?? 0, to: v.to ?? 0 } : { kind: 'move', ok: v.ok, cx: a.cx, cy: a.cy }) : null
+    if (!this.banner) {
+      this.banner = h('div', { class: 'banner panel', 'data-em': 'cyan' })
+      const cancel = h('button', { class: 'btn' }, '취소')
+      cancel.addEventListener('click', () => (this.aim ? this.cancelAim() : this.cancelPlacement()))
+      this.banner.append(h('span', { class: 'txt' }), cancel)
+      this.mapui.append(this.banner)
+    }
+    this.banner.querySelector('.txt')!.textContent = a.kind === 'strike' ? '연안 포격 · 경로를 눌러 지점 지정' : 'KESTREL 이동 · 빈 칸을 눌러 지정'
+    if (a.has && !v.ok && v.reason) {
+      if (!this.reasonEl) {
+        this.reasonEl = h('div', { class: 'reason panel', 'data-em': 'red' }, '<span></span>')
+        this.mapui.append(this.reasonEl)
+      }
+      this.reasonEl.firstElementChild!.textContent = v.reason
+      const [sx, sy] = this.view.toScreen(a.cx + 0.5, a.cy)
+      this.reasonEl.style.left = `${sx}px`
+      this.reasonEl.style.top = `${sy - 8}px`
+    } else {
+      this.reasonEl?.remove()
+      this.reasonEl = null
+    }
+    if (v.ok) {
+      if (!this.confirmEl) {
+        this.confirmEl = h('button', { class: 'btn primary confirm' })
+        this.confirmEl.addEventListener('click', () => (this.aim ? this.fireAim() : this.tryPlace()))
+        this.mapui.append(this.confirmEl)
+      }
+      const u = this.sim.units.find((x) => x.id === a.unit)!
+      this.confirmEl.textContent = a.kind === 'strike' ? `포격 · ${this.sim.abilityStatus(u, 'strike').def!.energy} EN` : `이동 · ${u.def.commander!.moveCost} CR`
+      const [sx, sy] = this.view.toScreen(a.cx + 0.5, a.cy + 1)
+      const below = sy + 8 + 56 < this.view.viewH - 20
+      const [, top] = this.view.toScreen(0, a.cy)
+      this.confirmEl.style.left = `${Math.max(80, Math.min(this.view.viewW - 80, sx))}px`
+      this.confirmEl.style.top = `${below ? sy + 8 : top - 64}px`
+    } else {
+      this.confirmEl?.remove()
+      this.confirmEl = null
+    }
   }
 
   // ------------------------------------------------------------------ placement
@@ -504,6 +650,7 @@ export class Battle {
   /** Banner, reason label and confirm button that live over the map. */
   private placeUi() {
     const p = this.placement
+    if (this.aim) return this.aimUi()
     if (!p) {
       this.banner?.remove()
       this.reasonEl?.remove()
@@ -679,6 +826,11 @@ export class Battle {
 
   private tap(sx: number, sy: number) {
     const [cx, cy] = this.cellUnder(sx, sy)
+    if (this.aim) {
+      Object.assign(this.aim, { cx, cy, has: true })
+      this.aimUi()
+      return
+    }
     if (this.placement) {
       if (this.placement.mode === 'tap') this.setPreviewCell(cx, cy)
       return
@@ -804,6 +956,15 @@ function drawUnitIcon(cv: HTMLCanvasElement, def: UnitDef) {
     ctx.stroke()
   }
   const ch = (x0: number, y0: number, x1: number, y1: number, c: number) => [x0 + c, y0, x1 - c, y0, x1, y0 + c, x1, y1 - c, x1 - c, y1, x0 + c, y1, x0, y1 - c, x0, y0 + c]
+  if (def.id === 'kestrel') {
+    ctx.rotate(-Math.PI / 2)
+    poly([0.06, 0.05, -0.12, 0.4, -0.22, 0.4, -0.14, 0.05, -0.14, -0.05, -0.22, -0.4, -0.12, -0.4, 0.06, -0.05], MAT.frame.base)
+    poly([0.44, 0, 0.3, 0.08, -0.34, 0.07, -0.38, 0, -0.34, -0.07, 0.3, -0.08], MAT.hull.base)
+    poly([-0.26, 0.04, -0.38, 0.16, -0.42, 0.16, -0.36, 0, -0.42, -0.16, -0.38, -0.16, -0.26, -0.04], MAT.hull.shadow)
+    ctx.fillStyle = C.gold
+    ctx.fillRect(-0.3, -0.012, 0.5, 0.024)
+    return
+  }
   poly(ch(-0.38, -0.3, 0.38, 0.3, 0.08), MAT.frame.base)
   ctx.rotate(-Math.PI / 4)
   if (def.id === 'sentinel') {

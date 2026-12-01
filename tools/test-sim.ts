@@ -556,6 +556,146 @@ test('W-00 약화판은 2단계까지만 (교란 없음)', () => {
   assert.equal(boss.phase, 2)
 })
 
+// ------------------------------------------------------------------ KESTREL (08장)
+const kSim = () => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  s.credits = 1e6
+  s.core = 1e9
+  assert.ok(s.command({ t: 'place', unit: 'kestrel', cx: 3, cy: 6 }))
+  return { s, k: s.units[0] }
+}
+const gain = (s: Sim, u: unknown, n: number) => (s as unknown as { gainXp: (u: unknown, n: number) => void }).gainXp(u, n)
+const spawnAt = (s: Sim, id: string, dist: number) => {
+  ;(s as unknown as { spawn: (d: unknown, w: number, dist: number) => unknown }).spawn(data.enemies.get(id)!, 1, dist)
+  return s.enemies[s.enemies.length - 1]
+}
+
+test('KESTREL: 전투당 1기, 판매 불가, 업그레이드 경로 없음', () => {
+  const { s, k } = kSim()
+  assert.equal(s.canPlace('kestrel', 4, 6).reason, '지휘 기체는 전투당 1기')
+  assert.equal(s.command({ t: 'sell', id: k.id }), false)
+  for (const p of ['A', 'B', 'C'] as const) assert.equal(s.upgradeStatus(k, p).state, 'max')
+  assert.equal(k.level, 1)
+  assert.equal(k.stats.elevated, true)
+})
+
+test('KESTREL: 경험치 40 + 12(n−1), 레벨마다 피해 +4%, Lv5 탐지 · Lv10 포격 6칸 · Lv20 연사 0.28', () => {
+  const { s, k } = kSim()
+  gain(s, k, 39)
+  assert.equal(k.level, 1)
+  gain(s, k, 1)
+  assert.equal(k.level, 2)
+  assert.equal(s.xpNeed(k), 52)
+  assert.ok(Math.abs(k.stats.damage - 5 * 1.04) < 1e-9)
+  assert.equal(k.stats.detect, false)
+  gain(s, k, 52 + 64 + 76)
+  assert.equal(k.level, 5)
+  assert.equal(k.stats.detect, true)
+  assert.equal(s.abilitiesOf(k).find((a) => a.id === 'strike')!.params.length, 4)
+  gain(s, k, 1e5)
+  assert.equal(k.level, 20)
+  assert.equal(k.xp, 0)
+  assert.equal(k.stats.fireInterval, 0.28)
+  const st = s.abilitiesOf(k).find((a) => a.id === 'strike')!.params
+  assert.equal(st.length, 6)
+  assert.equal(st.mul, 2)
+  assert.equal(s.abilitiesOf(k).find((a) => a.id === 'beacon')!.params.time, 14)
+})
+
+test('KESTREL: 경로와 평행하게 양옆 2칸을 1칸/s로 왕복', () => {
+  const { s, k } = kSim()
+  const x0 = k.x
+  const y0 = k.y
+  let far = 0
+  for (let i = 0; i < 60 * 8; i++) {
+    s.step()
+    far = Math.max(far, Math.hypot(k.x - x0, k.y - y0))
+    if (i === 59) assert.ok(Math.abs(Math.hypot(k.x - x0, k.y - y0) - 1) < 0.02)
+  }
+  assert.ok(Math.abs(far - 2) < 0.02)
+  // parallel to the nearest path segment: the axis is a unit vector along x or y on this map
+  assert.equal(Math.abs(k.axis[0]) + Math.abs(k.axis[1]), 1)
+})
+
+test('KESTREL: 이동은 웨이브당 1회, 100 CR, 원래 칸을 비운다', () => {
+  const { s, k } = kSim()
+  const cr = s.credits
+  assert.ok(s.command({ t: 'move', id: k.id, cx: 4, cy: 6 }))
+  assert.equal(s.credits, cr - 100)
+  assert.equal(s.unitAt(3, 6), undefined)
+  assert.equal(s.unitAt(4, 6)?.id, k.id)
+  assert.equal(s.moveStatus(k, 3, 6).reason, '이번 웨이브 이동 완료')
+  assert.equal(s.command({ t: 'move', id: k.id, cx: 3, cy: 6 }), false)
+  s.command({ t: 'wave' })
+  assert.ok(s.command({ t: 'move', id: k.id, cx: 3, cy: 6 }))
+  assert.equal(s.moveStatus(k, 2, 2).ok, false)
+})
+
+test('KESTREL 연안 포격: 지정 지점 기준 경로 4칸, 폭발 60 × (1 + 0.04 Lv), 에너지 30, 재사용 40s', () => {
+  const { s, k } = kSim()
+  s.energy = 50
+  const p = { x: 0, y: 0, angle: 0 }
+  s.map.posAt(30, p)
+  const near = spawnAt(s, 'h02', 31.5)
+  const far = spawnAt(s, 'h02', 32.5)
+  const hp0 = near.hp
+  assert.equal(s.command({ t: 'ability', id: k.id, ability: 'strike', at: [p.x + 5, p.y + 5] }), false) // off the path
+  assert.equal(s.command({ t: 'ability', id: k.id, ability: 'strike' }), false) // needs a point
+  assert.ok(s.command({ t: 'ability', id: k.id, ability: 'strike', at: [p.x, p.y] }))
+  assert.equal(s.energy, 20)
+  assert.ok(near.hp < hp0, 'enemy inside the span is hit')
+  assert.equal(far.hp, far.maxHp, 'enemy 2.5 cells away is not')
+  assert.equal(s.abilityStatus(k, 'strike').ok, false)
+  assert.ok((s.abilityStatus(k, 'strike').readyIn ?? 0) > 39)
+})
+
+test('KESTREL 구조 신호: 10초간 코어 피해 50%, 보스 도달은 그대로', () => {
+  const { s, k } = kSim()
+  s.core = 20
+  s.energy = 50
+  assert.ok(s.command({ t: 'ability', id: k.id, ability: 'beacon' }))
+  assert.equal(s.energy, 25)
+  for (let i = 0; i < 4; i++) spawnAt(s, 'r07', s.map.length - 0.01)
+  s.step()
+  assert.equal(s.core, 18) // 4 leaks of 1, half saved
+  s.beaconUntil = s.time + 5
+  spawnAt(s, 'w00w', s.map.length - 0.001)
+  s.step()
+  assert.equal(s.core, 0)
+})
+
+test('KESTREL: 웨이브 종료 +40 XP, 입력 기록 재생 일치 (포격·이동 포함)', () => {
+  const s = new Sim(data, 'neon_district', 'normal')
+  s.command({ t: 'place', unit: 'sentinel', cx: 3, cy: 6 })
+  s.command({ t: 'place', unit: 'kestrel', cx: 12, cy: 5 }) // next to an energy node: abilities need energy (07장)
+  const k = s.units[1]
+  const p = { x: 0, y: 0, angle: 0 }
+  s.map.posAt(8, p)
+  let struck = false
+  s.command({ t: 'wave' })
+  while (s.tick < 60 * 240 && (s.state === 'running' || !struck)) {
+    if (s.state === 'build') s.command({ t: 'wave' })
+    if (!struck && s.enemies.length && s.energy >= 30) struck = s.command({ t: 'ability', id: k.id, ability: 'strike', at: [p.x, p.y] })
+    s.step()
+    s.events.length = 0
+  }
+  assert.ok(struck)
+  assert.equal(s.state, 'build')
+  assert.ok(k.level >= 2 || k.xp >= 40)
+  assert.ok(s.command({ t: 'move', id: k.id, cx: 12, cy: 3 }))
+  for (let i = 0; i < 120; i++) s.step()
+  const copy = Sim.replay(data, 'neon_district', 'normal', JSON.parse(JSON.stringify(s.log)), s.tick)
+  assert.equal(copy.hash(), s.hash())
+})
+
+test('데이터: role commander와 commander 블록은 함께', () => {
+  const files = readDataFiles()
+  const k = JSON.parse(files['data/units/kestrel.json'])
+  k.role = 'attack'
+  files['data/units/kestrel.json'] = JSON.stringify(k, null, 2)
+  assert.throws(() => loadGameData(files), (e: Error) => e instanceof DataError && /kestrel\.json:\d+ role/.test(e.message))
+})
+
 if (failed) {
   console.log(`\n${failed}개 실패`)
   process.exit(1)

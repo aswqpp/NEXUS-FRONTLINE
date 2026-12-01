@@ -639,3 +639,81 @@ button {
   font-size: var(--t13);
   color: var(--text);
 }
+
+/* command unit (08장): gold is the commander colour; the rail slot sits above the filters' units */
+.ubtn[data-id='kestrel'] {
+  border-left: 2px solid var(--gold);
+}
+.ubtn.taken {
+  opacity: 0.45;
+}
+.ubtn.taken .price {
+  color: var(--text-2);
+  font-family: var(--f-cond);
+}
+.lvl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lvl .xprow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.lvl .xpn {
+  font-family: var(--f-mono);
+  font-size: var(--t11);
+  color: var(--text-2);
+}
+.xpbar {
+  display: block;
+  height: 4px;
+  background: var(--line);
+}
+.xpbar > i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.xphint {
+  margin: 0;
+  font-size: var(--t11);
+  color: var(--text-dim);
+}
+.miles {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: var(--t11);
+  color: var(--text-dim);
+}
+.miles li {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 8px;
+}
+.miles b {
+  font-family: var(--f-mono);
+  font-weight: 500;
+}
+.miles li.on {
+  color: var(--text-2);
+}
+.miles li.on b {
+  color: var(--gold);
+}
+/* the next milestone: brighter text and a leading bar (shape, not colour alone) */
+.miles li.next {
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--gold);
+  padding-left: 6px;
+}
+/* command unit: three actions in two columns so the counters stay inside the 200pt panel */
+.acts.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-width: 340px;
+}

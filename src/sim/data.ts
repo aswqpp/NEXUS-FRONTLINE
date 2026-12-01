@@ -6,7 +6,7 @@ import { JsonSyntaxError, parseLocated, pathKey, type JPath } from './jsonloc.ts
 
 export type DamageType = 'kinetic' | 'energy' | 'electric' | 'explosive'
 export type UnitKind = 'gun' | 'rail' | 'chain' | 'pulse' | 'aura' | 'reactor'
-export type Role = 'attack' | 'control' | 'support'
+export type Role = 'attack' | 'control' | 'support' | 'commander'
 
 export interface UnitBase {
   kind: UnitKind
@@ -199,6 +199,29 @@ export interface UnitDef {
   summary: string
   /** 3 paths x up to 6 steps; empty arrays until a unit's paths are written */
   paths: Record<PathId, Upgrade[]>
+  /** command units (08장): levels instead of upgrades, two abilities, patrol, one per battle */
+  commander?: CommanderDef
+}
+
+/** A level milestone: stat effects, or a change to an ability parameter. */
+export type MilestoneEffect = Effect | { op: 'param'; ability: string; param: string; value: number }
+
+export interface CommanderDef {
+  maxLevel: number
+  /** XP for level n -> n+1 = xpBase + xpStep (n - 1) */
+  xpBase: number
+  xpStep: number
+  xpWave: number
+  /** any kill inside the commander's range */
+  xpKill: number
+  xpBoss: number
+  damagePerLevel: number
+  /** patrol: +-cells along the nearest path segment, cells per second */
+  patrol: number
+  patrolSpeed: number
+  moveCost: number
+  milestones: { level: number; text: string; effects: MilestoneEffect[] }[]
+  abilities: { id: string; name: string; text: string; cooldown: number; energy: number; params: Record<string, number> }[]
 }
 
 export interface EnemyDef {
@@ -366,7 +389,7 @@ class Reader {
 
 const DTYPES = ['kinetic', 'energy', 'electric', 'explosive'] as const
 const KINDS = ['gun', 'rail', 'chain', 'pulse', 'aura', 'reactor'] as const
-const ROLES = ['attack', 'control', 'support'] as const
+const ROLES = ['attack', 'control', 'support', 'commander'] as const
 
 function readUnit(r: Reader, v: unknown): UnitDef {
   const o = r.obj(v, [])
@@ -509,6 +532,8 @@ function readUnit(r: Reader, v: unknown): UnitDef {
   }
   if (kind === 'chain' && unit.base.chainRange <= 0) r.err([...bp, 'chainRange'], 'chain 유닛은 chainRange가 필요함')
   if (kind === 'pulse' && unit.base.slowDuration <= 0 && unit.base.slow > 0) r.err([...bp, 'slowDuration'], '둔화 시간이 필요함')
+  if (o.commander !== undefined) unit.commander = readCommander(r, o.commander, ['commander'])
+  if ((unit.role === 'commander') !== !!unit.commander) r.err(['role'], 'role "commander"와 commander 블록은 함께 있어야 함')
   return unit
 }
 
@@ -535,6 +560,47 @@ function readEffect(r: Reader, v: unknown, p: JPath): Effect {
   const params: Record<string, number> = {}
   if (o.params !== undefined) for (const [k, x] of Object.entries(r.obj(o.params, [...p, 'params']))) params[k] = typeof x === 'number' ? x : (r.err([...p, 'params', k], '숫자가 아님'), 0)
   return { op: 'ability', id: r.str(o, 'id', p), cooldown: r.num(o, 'cooldown', p, { min: 1 }), energy: r.num(o, 'energy', p, { min: 0, def: 0 }), params }
+}
+
+function readCommander(r: Reader, v: unknown, p: JPath): CommanderDef {
+  const o = r.obj(v, p)
+  const abilities = r.arr(o.abilities, [...p, 'abilities']).map((a, i) => {
+    const ap: JPath = [...p, 'abilities', i]
+    const ao = r.obj(a, ap)
+    const params: Record<string, number> = {}
+    if (ao.params !== undefined) for (const [k, x] of Object.entries(r.obj(ao.params, [...ap, 'params']))) params[k] = typeof x === 'number' ? x : (r.err([...ap, 'params', k], '숫자가 아님'), 0)
+    return { id: r.str(ao, 'id', ap), name: r.str(ao, 'name', ap), text: r.str(ao, 'text', ap), cooldown: r.num(ao, 'cooldown', ap, { min: 1 }), energy: r.num(ao, 'energy', ap, { min: 0 }), params }
+  })
+  if (abilities.length !== 2) r.err([...p, 'abilities'], '지휘 기체 능력은 2개')
+  const maxLevel = r.num(o, 'maxLevel', p, { min: 2, max: 50 })
+  const milestones = r.arr(o.milestones, [...p, 'milestones']).map((m, i) => {
+    const mp: JPath = [...p, 'milestones', i]
+    const mo = r.obj(m, mp)
+    const effects = r.arr(mo.effects, [...mp, 'effects']).map((e, k): MilestoneEffect => {
+      const ep: JPath = [...mp, 'effects', k]
+      const eo = r.obj(e, ep)
+      if (eo.op === 'param') {
+        const ability = r.str(eo, 'ability', ep, abilities.map((a) => a.id))
+        return { op: 'param', ability, param: r.str(eo, 'param', ep), value: r.num(eo, 'value', ep) }
+      }
+      return readEffect(r, e, ep)
+    })
+    return { level: r.num(mo, 'level', mp, { min: 2, max: maxLevel }), text: r.str(mo, 'text', mp), effects }
+  })
+  return {
+    maxLevel,
+    xpBase: r.num(o, 'xpBase', p, { min: 1 }),
+    xpStep: r.num(o, 'xpStep', p, { min: 0 }),
+    xpWave: r.num(o, 'xpWave', p, { min: 0 }),
+    xpKill: r.num(o, 'xpKill', p, { min: 0 }),
+    xpBoss: r.num(o, 'xpBoss', p, { min: 0 }),
+    damagePerLevel: r.num(o, 'damagePerLevel', p, { min: 0 }),
+    patrol: r.num(o, 'patrol', p, { min: 0, max: 6 }),
+    patrolSpeed: r.num(o, 'patrolSpeed', p, { min: 0 }),
+    moveCost: r.num(o, 'moveCost', p, { min: 0 }),
+    milestones,
+    abilities,
+  }
 }
 
 function readUpgrade(r: Reader, v: unknown, p: JPath): Upgrade {

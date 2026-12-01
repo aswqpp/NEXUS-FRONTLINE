@@ -19,11 +19,13 @@ export interface Genome {
 
 const PATHS: PathId[] = ['A', 'B', 'C']
 const ALL = ['sentinel', 'railx', 'arc', 'cryo', 'overclock', 'reactor']
+/** Every class may buy the command unit: one per battle, open to any build (08장). */
+const CMD = 'kestrel'
 export const CLASSES: Record<string, { units: string[]; maxShare: number }> = {
-  balanced: { units: ALL, maxShare: 0.5 },
-  monoSentinel: { units: ['sentinel'], maxShare: 1 },
-  monoRail: { units: ['railx'], maxShare: 1 },
-  monoArc: { units: ['arc'], maxShare: 1 },
+  balanced: { units: [...ALL, CMD], maxShare: 0.5 },
+  monoSentinel: { units: ['sentinel', CMD], maxShare: 1 },
+  monoRail: { units: ['railx', CMD], maxShare: 1 },
+  monoArc: { units: ['arc', CMD], maxShare: 1 },
 }
 
 function pathOrder(R: () => number): PathId[] {
@@ -103,7 +105,8 @@ export function seedGenomes(units: string[]): Genome[] {
     upRatio: 1.5,
   })
   const out: Genome[] = []
-  if (units.length > 1) {
+  const core = units.filter((u) => u !== CMD)
+  if (core.length > 1) {
     const g = base(['sentinel', 'sentinel', 'cryo', 'arc', 'railx', 'sentinel', 'arc', 'railx'])
     g.plans.sentinel = { a: P('CCCAA'), aUnits: 1, b: P('AAAAACC') }
     g.plans.arc = { a: P('AAAAABB'), aUnits: 0, b: P('AAAAABB') }
@@ -116,7 +119,7 @@ export function seedGenomes(units: string[]): Genome[] {
     h.plans.overclock = { a: P('AAA'), aUnits: 3, b: P('BBBBB') }
     out.push(h)
   } else {
-    const u = units[0]
+    const u = core[0]
     const g = base([u])
     if (u === 'sentinel') g.plans.sentinel = { a: P('CCCAA'), aUnits: 1, b: P('AAAAACC') }
     if (u === 'arc') g.plans.arc = { a: P('BBBAA'), aUnits: 1, b: P('AAAAABB') }
@@ -127,6 +130,8 @@ export function seedGenomes(units: string[]): Genome[] {
     w.upRatio = 0.9
     out.push(w)
   }
+  // the same openings with the command unit bought first
+  if (units.includes(CMD)) for (const g of [...out]) out.push({ ...structuredClone(g), order: [CMD, ...g.order.slice(0, 11)] })
   return out
 }
 

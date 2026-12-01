@@ -138,77 +138,181 @@ await tap(await btnPt('[data-a="resume"]'))
 const resumed = await page.evaluate(() => !window.__nf.paused && !document.getElementById('overlay').classList.contains('show'))
 check('일시정지 → 재개', paused && resumed)
 
-// 8. play the whole chapter (20 waves) by touch. Between waves: drag units from
-//    the rail onto the best-covering free cells, widen to a target count, then tap
-//    units and their upgrade buttons in the selection panel. Decisions come from
-//    read-only hints on the sim; every action goes through trusted touch events.
-// the build the search adversary found for the balanced class (tools/genomes.json)
+// 8. play the whole chapter (20 waves) by touch, following the build the search adversary
+//    found for the balanced class (tools/genomes.json) with the same decision rules as the
+//    headless player (tools/depth.ts play + commanderAct). Decisions are read from the sim;
+//    every action goes through trusted touch events: drag from the rail, tap a unit, tap an
+//    upgrade row, tap an ability, tap the map, tap confirm.
 const G = JSON.parse(readFileSync(new URL('../tools/genomes.json', import.meta.url), 'utf8')).balanced
+const SEED = 1003 // a placement seed the headless run clears (search.ts validate)
 const plan = G.order
-let k = 0
 let upgrades = 0
+let strikes = 0
+let beacons = 0
+// a fresh battle from the pause menu, so the run matches the headless one
+await tap(await btnPt('#b-pause'))
+await tap(await btnPt('[data-a="restart"]'))
+await wait(200)
+const fresh = await state()
+check('일시정지 → 재시작으로 새 전투', fresh.units === 0 && fresh.wave === 0 && fresh.st === 'build', JSON.stringify({ units: fresh.units, wave: fresh.wave }))
+// page-side planner state: order index, picks, ranked cells
+await page.evaluate(([G, seed]) => {
+  const s = window.__nf.sim
+  let x = seed
+  const R = () => {
+    x = (x + 0x6d2b79f5) | 0
+    let t = Math.imul(x ^ (x >>> 15), 1 | x)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const picks = Array.from({ length: 24 }, () => Math.floor(R() * 1000))
+  const ranked = {}
+  for (const [id, d] of s.data.units) {
+    const cells = []
+    for (let y = 0; y < s.map.rows; y++) for (let x2 = 0; x2 < s.map.cols; x2++) {
+      let ground = true
+      for (const [cx, cy] of s.footprintCells(d.footprint, x2, y)) if (s.map.cell(cx, cy) !== 0) ground = false
+      if (!ground) continue
+      const c = d.footprint / 2
+      const v = s.map.coverage(x2 + c, y + c, Math.max(d.base.range, 1), !d.base.elevated)
+      if (v > 0) cells.push({ c: [x2, y], v })
+    }
+    const near = ([cx, cy]) => (d.commander && s.map.def.energyNodes.some(([nx, ny]) => Math.abs(cx + 0.5 - nx) <= 1.01 && Math.abs(cy + 0.5 - ny) <= 1.01) ? 1 : 0)
+    cells.sort((a, b) => near(b.c) - near(a.c) || b.v - a.v || a.c[1] - b.c[1] || a.c[0] - b.c[0])
+    ranked[id] = cells.map((c) => c.c)
+  }
+  window.__bot = { G, picks, ranked, i: 0 }
+}, [G, SEED])
+// the next build action, exactly as depth.ts play() spend() would choose it
+const nextAction = () => page.evaluate(() => {
+  const s = window.__nf.sim
+  const { G, picks, ranked } = window.__bot
+  const plans = G.plans
+  const tryUpgrade = (budget) => {
+    let best = null
+    const seen = {}
+    for (const u of s.units) {
+      const p = plans[u.def.id]
+      if (!p) continue
+      const idx = seen[u.def.id] ?? 0
+      seen[u.def.id] = idx + 1
+      const pl = idx < p.aUnits ? p.a : p.b
+      const done = u.levels[0] + u.levels[1] + u.levels[2]
+      const path = pl[done]
+      if (!path) continue
+      const st = s.upgradeStatus(u, path)
+      if (st.state !== 'buy' || !st.step || st.step.cost > budget) continue
+      const typeInv = s.units.filter((x) => x.def.id === u.def.id).reduce((a, x) => a + x.invested, 0)
+      if (!best || typeInv < best.typeInv || (typeInv === best.typeInv && st.step.cost < best.cost)) best = { t: 'upgrade', id: u.id, cx: u.cx, cy: u.cy, path, cost: st.step.cost, typeInv }
+    }
+    return best
+  }
+  for (let guard = 0; guard < 50; guard++) {
+    const b = window.__bot
+    const id = G.order[b.i % G.order.length]
+    const def = s.data.units.get(id)
+    const want = Math.min(G.cap, Math.round(3 + s.wave * G.perWave))
+    if (s.units.length >= want) {
+      const up = tryUpgrade(Math.min(s.credits, def.cost * G.upRatio))
+      if (up) return up
+    }
+    if (def.commander && s.units.some((u) => u.def.commander)) {
+      b.i++
+      continue
+    }
+    if (s.credits < def.cost) return tryUpgrade(s.credits)
+    const free = ranked[id].filter(([x, y]) => s.canPlace(id, x, y).ok).slice(0, 6)
+    if (!free.length) return tryUpgrade(s.credits)
+    const c = free[picks[b.i % picks.length] % free.length]
+    return { t: 'place', unit: id, cx: c[0], cy: c[1] }
+  }
+  return null
+})
+// the command unit's moves, exactly as depth.ts commanderAct would choose them
+const commanderMove = () => page.evaluate(() => {
+  const s = window.__nf.sim
+  const k = s.units.find((u) => u.def.commander)
+  if (!k || s.state !== 'running') return null
+  const st = s.abilityStatus(k, 'strike')
+  if (st.ok) {
+    const half = st.def.params.length / 2
+    let best = 0, bestD = 0
+    for (let d = half; d < s.map.length; d += 0.5) {
+      let n = 0
+      for (const e of s.enemies) if (e.alive && Math.abs(e.dist - d) <= half) n += e.def.boss ? 5 : 1
+      if (n > best) { best = n; bestD = d }
+    }
+    if (best >= 5) {
+      // a path cell whose projection is closest to the chosen point
+      let cell = null, bd = 1e9
+      for (let y = 0; y < s.map.rows; y++) for (let x = 0; x < s.map.cols; x++) {
+        if (s.map.cell(x, y) !== 1) continue
+        const dd = Math.abs(s.map.project(x + 0.5, y + 0.5) - bestD)
+        if (dd < bd) { bd = dd; cell = [x, y] }
+      }
+      return { t: 'strike', k: [k.cx, k.cy], at: cell }
+    }
+  }
+  if (s.abilityStatus(k, 'beacon').ok && s.enemies.some((e) => e.alive && !e.def.boss && e.dist > s.map.length - 4)) return { t: 'beacon', k: [k.cx, k.cy] }
+  return null
+})
+const selectUnitAt = async (cx, cy) => {
+  const id = await page.evaluate(([cx, cy]) => window.__nf.sim.unitAt(cx, cy)?.id ?? null, [cx, cy])
+  if ((await page.evaluate(() => window.__nf.view.selected)) !== id) await tap(await cellPt(cx, cy))
+  await wait(120)
+}
+const countCmd = (pred) => page.evaluate((src) => window.__nf.sim.log.filter((l) => new Function('c', 'return ' + src)(l.cmd)).length, pred)
 await tap(await btnPt('#b-speed')); await tap(await btnPt('#b-speed')) // 3x
-for (let guard = 0; guard < 900; guard++) {
+for (let guard = 0; guard < 3000; guard++) {
   const st = await state()
   if (st.st === 'won' || st.st === 'lost') break
   const canStart = await page.evaluate(() => window.__nf.sim.canStartWave && !window.__nf.sim.busy)
   if (canStart) {
-    const want = Math.min(G.cap, Math.round(3 + (st.wave + 1) * G.perWave))
-    while ((await state()).units < want) {
-      const id = plan[k % plan.length]
-      const cell = await page.evaluate((id) => {
-        const s = window.__nf.sim
-        const def = s.data.units.get(id)
-        if (s.credits < def.cost) return null
-        let best = null, bs = 0
-        for (let y = 0; y < s.map.rows; y++) for (let x = 0; x < s.map.cols; x++) {
-          if (!s.canPlace(id, x, y).ok) continue
-          const v = s.map.coverage(x + 0.5, y + 0.5, def.base.range, !def.base.elevated)
-          if (v > bs) { bs = v; best = [x, y] }
-        }
-        return best
-      }, id)
-      if (!cell) break
-      const before = (await state()).units
-      await drag(await railPt(id), await cellPt(cell[0], cell[1], 64))
-      if ((await state()).units === before) { console.log('  배치 실패', id, cell); break }
-      k++
-    }
-    // upgrades: the least-upgraded unit whose next planned step is affordable
-    for (;;) {
-      const pick = await page.evaluate((plans) => {
-        const s = window.__nf.sim
-        let best = null
-        const nth = {}
-        for (const u of s.units) {
-          const p = plans[u.def.id]
-          if (!p) continue
-          nth[u.def.id] = (nth[u.def.id] ?? 0) + 1
-          const order = nth[u.def.id] <= p.aUnits ? p.a : p.b
-          const done = u.levels.reduce((a, b) => a + b, 0)
-          const path = order[done]
-          if (!path || s.upgradeStatus(u, path).state !== 'buy') continue
-          if (!best || done < best.done) best = { x: u.cx, y: u.cy, path, done, id: u.id }
-        }
-        return best
-      }, G.plans)
-      if (!pick) break
-      await tap(await cellPt(pick.x, pick.y))
-      await wait(120)
-      const before = await page.evaluate((id) => window.__nf.sim.units.find((u) => u.id === id).levels.join(''), pick.id)
-      await tap(await btnPt(`.up[data-path="${pick.path}"]`))
-      await wait(320) // the panel's double-tap guard is 300 ms
-      const after = await page.evaluate((id) => window.__nf.sim.units.find((u) => u.id === id).levels.join(''), pick.id)
-      if (after === before) { console.log('  업그레이드 실패', pick); break }
-      upgrades++
+    for (let n = 0; n < 60; n++) {
+      const a = await nextAction()
+      if (!a) break
+      if (a.t === 'place') {
+        const before = (await state()).units
+        await drag(await railPt(a.unit), await cellPt(a.cx, a.cy, 64))
+        if ((await state()).units === before) { console.log('  배치 실패', a); break }
+        await page.evaluate(() => window.__bot.i++)
+      } else {
+        await selectUnitAt(a.cx, a.cy)
+        const before = await page.evaluate((id) => window.__nf.sim.units.find((u) => u.id === id).levels.join(''), a.id)
+        await tap(await btnPt(`.up[data-path="${a.path}"]`))
+        await wait(320) // the panel's double-tap guard is 300 ms
+        const after = await page.evaluate((id) => window.__nf.sim.units.find((u) => u.id === id).levels.join(''), a.id)
+        if (after === before) { console.log('  업그레이드 실패', a); break }
+        upgrades++
+      }
     }
     await tap(await cellPt(20, 1))
     await tap(await btnPt('#b-wave'))
     if ((await state()).wave === 5) await page.screenshot({ path: 'shots/tmp-p2-w5.png' })
   }
-  await wait(500)
+  const m = await commanderMove()
+  if (m) {
+    await selectUnitAt(m.k[0], m.k[1])
+    if (m.t === 'beacon') {
+      const b0 = await countCmd("c.ability === 'beacon'")
+      await tap(await btnPt('[data-act="ab:beacon"]'))
+      if ((await countCmd("c.ability === 'beacon'")) > b0) beacons++
+    } else {
+      const s0 = await countCmd("c.ability === 'strike'")
+      await tap(await btnPt('[data-act="ab:strike"]'))
+      await tap(await cellPt(m.at[0], m.at[1]))
+      await wait(60)
+      if (await page.$('.confirm')) await tap(await btnPt('.confirm'))
+      if ((await countCmd("c.ability === 'strike'")) > s0) strikes++
+      else await page.evaluate(() => window.__nf.cancelAim())
+    }
+    await tap(await cellPt(20, 1))
+  }
+  await wait(150)
 }
 const fin = await state()
+const hasK = plan.includes('kestrel')
+if (hasK) check('지휘 기체 능력을 터치로 (연안 포격: 선택 → 능력 → 경로 → 확정, 구조 신호)', strikes > 0, `포격 ${strikes}회 · 신호 ${beacons}회`)
 check('20웨이브를 터치로 끝까지 (배치·업그레이드 모두 탭)', fin.st === 'won', `state=${fin.st} wave=${fin.wave} units=${fin.units} 업그레이드 ${upgrades}회`)
 const resultText = await page.textContent('#overlay')
 check('승리 화면 문구', /구역 유지\. 대피 완료율 100%/.test(resultText ?? ''))

@@ -19,7 +19,8 @@ export type Command =
   | { t: 'priority'; id: number; p: Priority }
   | { t: 'upgrade'; id: number; path: PathId }
   | { t: 'overdrive'; id: number }
-  | { t: 'ability'; id: number; ability: string }
+  | { t: 'ability'; id: number; ability: string; at?: [number, number] }
+  | { t: 'move'; id: number; cx: number; cy: number }
 
 export interface LoggedCommand {
   tick: number
@@ -70,6 +71,13 @@ export interface Unit {
   abilityReady: Record<string, number>
   /** disrupted by the boss pulse: every received buff and overdrive is off until then */
   blockedUntil: number
+  /** command unit (08장): level 1..max (0 for other units), XP toward the next level */
+  level: number
+  xp: number
+  movedWave: number
+  /** patrol: phase (cells travelled) and the axis it flies along */
+  patrolT: number
+  axis: [number, number]
 }
 
 export interface AbilityDef {
@@ -198,6 +206,10 @@ export type SimEvent =
   | { e: 'bossPhase'; phase: number; boss: number }
   | { e: 'bossPlate'; plate: 'kinetic' | 'energy'; boss: number }
   | { e: 'disrupt'; x: number; y: number; r: number; blocked: number; absorbed: number }
+  | { e: 'levelUp'; unit: number; level: number; milestone?: string }
+  | { e: 'strike'; from: number; to: number; hits: number }
+  | { e: 'beacon'; until: number }
+  | { e: 'moved'; unit: number }
   | { e: 'end'; won: boolean }
 
 interface ActiveWave {
@@ -260,6 +272,11 @@ export class Sim {
   readonly leakedIds = new Set<number>()
   /** damage taken by the core, per enemy id */
   readonly coreHitsBy = new Map<string, number>()
+
+  /** KESTREL 구조 신호: core damage reduction until then; fractional saving carried over */
+  beaconUntil = 0
+  private beaconCut = 0
+  private beaconFrac = 0
 
   private active: ActiveWave[] = []
   private nextId = 1
@@ -353,6 +370,7 @@ export class Sim {
   canPlace(unitId: string, cx: number, cy: number): { ok: boolean; reason?: string } {
     const def = this.data.units.get(unitId)
     if (!def) return { ok: false, reason: '알 수 없는 유닛' }
+    if (def.commander && this.units.some((u) => u.def.commander)) return { ok: false, reason: '지휘 기체는 전투당 1기' }
     for (const [x, y] of this.footprintCells(def.footprint, cx, cy)) {
       const c = this.map.cell(x, y)
       if (c < 0) return { ok: false, reason: '설치 불가: 맵 밖' }
@@ -416,7 +434,13 @@ export class Sim {
           abilityUses: {},
           abilityReady: {},
           blockedUntil: 0,
+          level: def.commander ? 1 : 0,
+          xp: 0,
+          movedWave: -1,
+          patrolT: 0,
+          axis: this.patrolAxis(cmd.cx + 0.5, cmd.cy + 0.5),
         }
+        if (def.commander) this.applyStats(u)
         this.credits -= def.cost
         this.units.push(u)
         for (const [x, y] of this.footprintCells(def.footprint, cmd.cx, cmd.cy)) this.occupied[y * this.map.cols + x] = u.id
@@ -428,6 +452,7 @@ export class Sim {
         const i = this.units.findIndex((u) => u.id === cmd.id)
         if (i < 0 || this.state === 'won' || this.state === 'lost') return false
         const u = this.units[i]
+        if (u.def.commander) return false // command units cannot be sold (08장)
         const refund = this.sellValue(u)
         this.credits += refund
         this.units.splice(i, 1)
@@ -481,13 +506,48 @@ export class Sim {
         const st = this.abilityStatus(u, cmd.ability)
         if (!st.ok || !st.def) return false
         const a = st.def
-        if (a.id === 'trade') {
+        if (a.id === 'strike') {
+          if (!cmd.at || this.map.distToPath(cmd.at[0], cmd.at[1]) > 1) return false
+          const d0 = this.map.project(cmd.at[0], cmd.at[1])
+          const half = a.params.length / 2
+          const dmg = a.params.damage * (1 + a.params.perLevel * u.level) * a.params.mul
+          let hits = 0
+          for (const e of this.enemies)
+            if (e.alive && Math.abs(e.dist - d0) <= half) {
+              hits++
+              this.damage(e, dmg, 'explosive', 0, u)
+            }
+          this.energy -= a.energy
+          this.events.push({ e: 'strike', from: Math.max(0, d0 - half), to: Math.min(this.map.length, d0 + half), hits })
+        } else if (a.id === 'beacon') {
+          this.energy -= a.energy
+          this.beaconUntil = this.time + a.params.time
+          this.beaconCut = a.params.reduction
+          this.events.push({ e: 'beacon', until: this.beaconUntil })
+        } else if (a.id === 'trade') {
           this.energy -= a.energy
           this.credits += a.params.credits ?? 0
           u.abilityUses[a.id] = (u.abilityUses[a.id] ?? 0) + 1
           this.events.push({ e: 'economy', credits: a.params.credits ?? 0, source: u.id })
         } else return false
         u.abilityReady[a.id] = this.time + a.cooldown * (1 - Math.min(0.9, u.buffs.cooldown))
+        return true
+      }
+      case 'move': {
+        const u = this.units.find((x) => x.id === cmd.id)
+        if (!u || !this.moveStatus(u, cmd.cx, cmd.cy).ok) return false
+        this.occupied[u.cy * this.map.cols + u.cx] = 0
+        this.credits -= u.def.commander!.moveCost
+        u.cx = cmd.cx
+        u.cy = cmd.cy
+        u.x = cmd.cx + 0.5
+        u.y = cmd.cy + 0.5
+        u.patrolT = 0
+        u.axis = this.patrolAxis(u.x, u.y)
+        u.movedWave = this.wave
+        this.occupied[cmd.cy * this.map.cols + cmd.cx] = u.id
+        this.buffsDirty = true
+        this.events.push({ e: 'moved', unit: u.id })
         return true
       }
       case 'wave': {
@@ -537,13 +597,32 @@ export class Sim {
           else if (ef.op === 'set') (st as unknown as Record<string, number | boolean>)[ef.stat] = ef.value
         }
     })
+    const cd = u.def.commander
+    if (cd) {
+      for (const m of cd.milestones)
+        if (m.level <= u.level)
+          for (const ef of m.effects) {
+            if (ef.op === 'mul') st[ef.stat] *= ef.value
+            else if (ef.op === 'add') st[ef.stat] += ef.value
+            else if (ef.op === 'set') (st as unknown as Record<string, number | boolean>)[ef.stat] = ef.value
+          }
+      st.damage *= 1 + cd.damagePerLevel * (u.level - 1)
+    }
     u.stats = st
   }
 
   /** Abilities from bought steps. Only implemented ids are offered (00장: everything shown works). */
-  static readonly IMPLEMENTED_ABILITIES = new Set(['trade'])
+  static readonly IMPLEMENTED_ABILITIES = new Set(['trade', 'strike', 'beacon'])
 
   abilitiesOf(u: Unit): AbilityDef[] {
+    const cd = u.def.commander
+    if (cd)
+      return cd.abilities.map((a) => {
+        const params = { ...a.params }
+        for (const m of cd.milestones)
+          if (m.level <= u.level) for (const ef of m.effects) if (ef.op === 'param' && ef.ability === a.id) params[ef.param] = ef.value
+        return { id: a.id, cooldown: a.cooldown, energy: a.energy, params }
+      })
     const out: AbilityDef[] = []
     PATHS.forEach((p, i) => {
       for (let k = 0; k < u.levels[i]; k++)
@@ -560,6 +639,68 @@ export class Sim {
     if (def.params.perWave && (u.abilityUses[id] ?? 0) >= def.params.perWave) return { ok: false, def, reason: '이번 웨이브 사용 완료' }
     if (this.energy < def.energy) return { ok: false, def, reason: `에너지 부족 (−${Math.ceil(def.energy - this.energy)})` }
     return { ok: true, def }
+  }
+
+  // ------------------------------------------------------------------ command unit (08장)
+
+  /** XP needed for level n -> n+1. */
+  xpNeed(u: Unit): number {
+    const cd = u.def.commander
+    return cd ? cd.xpBase + cd.xpStep * (u.level - 1) : 0
+  }
+
+  moveStatus(u: Unit, cx?: number, cy?: number): { ok: boolean; reason?: string } {
+    const cd = u.def.commander
+    if (!cd) return { ok: false, reason: '지휘 기체만 이동' }
+    if (this.state === 'won' || this.state === 'lost') return { ok: false, reason: '전투 종료' }
+    if (u.movedWave === this.wave) return { ok: false, reason: '이번 웨이브 이동 완료' }
+    if (this.credits < cd.moveCost) return { ok: false, reason: `크레딧 부족 (−${cd.moveCost - this.credits})` }
+    if (cx === undefined || cy === undefined) return { ok: true }
+    if (cx === u.cx && cy === u.cy) return { ok: false, reason: '같은 칸' }
+    const c = this.map.cell(cx, cy)
+    if (c !== CELL_GROUND) return { ok: false, reason: c < 0 ? '설치 불가: 맵 밖' : ['', '설치 불가: 경로 위', '설치 불가: 건물', '설치 불가: 변전소'][c] }
+    if (this.occupied[cy * this.map.cols + cx]) return { ok: false, reason: '설치 불가: 다른 유닛' }
+    return { ok: true }
+  }
+
+  /** Direction of the path segment nearest to (x, y): the patrol flies parallel to it. */
+  private patrolAxis(x: number, y: number): [number, number] {
+    let best = Infinity
+    let axis: [number, number] = [1, 0]
+    for (const sg of this.map.segs) {
+      const t = Math.max(0, Math.min(sg.len, (x - sg.ax) * sg.dx + (y - sg.ay) * sg.dy))
+      const d = Math.hypot(sg.ax + sg.dx * t - x, sg.ay + sg.dy * t - y)
+      if (d < best) {
+        best = d
+        axis = [sg.dx, sg.dy]
+      }
+    }
+    return axis
+  }
+
+  private patrolStep(u: Unit) {
+    const cd = u.def.commander!
+    const P = cd.patrol
+    if (P <= 0) return
+    u.patrolT = (u.patrolT + cd.patrolSpeed * DT) % (4 * P)
+    const s2 = u.patrolT
+    const off = s2 < P ? s2 : s2 < 3 * P ? 2 * P - s2 : s2 - 4 * P
+    u.x = Math.max(0.5, Math.min(this.map.cols - 0.5, u.cx + 0.5 + u.axis[0] * off))
+    u.y = Math.max(0.5, Math.min(this.map.rows - 0.5, u.cy + 0.5 + u.axis[1] * off))
+  }
+
+  private gainXp(u: Unit, n: number) {
+    const cd = u.def.commander
+    if (!cd || n <= 0 || u.level >= cd.maxLevel) return
+    u.xp += n
+    while (u.level < cd.maxLevel && u.xp >= this.xpNeed(u)) {
+      u.xp -= this.xpNeed(u)
+      u.level++
+      this.applyStats(u)
+      this.buffsDirty = true
+      this.events.push({ e: 'levelUp', unit: u.id, level: u.level, milestone: cd.milestones.find((m) => m.level === u.level)?.text })
+    }
+    if (u.level >= cd.maxLevel) u.xp = 0
   }
 
   /** REACTOR + attack unit synergy (06장): who can supply overdrive to this unit, and at what cost. */
@@ -602,7 +743,10 @@ export class Sim {
     this.buffsDirty = false
     const auras = this.units.map((u) => ({ u, a: this.aurasOf(u) })).filter((x) => x.a.length)
     // OVERCLOCK C5: allies in its radius, for the per-ally damage aura
-    const alliesNear = (src: Unit, r: number) => this.units.filter((o) => o !== src && Math.hypot(o.x - src.x, o.y - src.y) <= r + 1e-6).length
+    // a patrolling command unit gives and takes buffs at its anchor cell, so they do not flicker
+    const hx = (o: Unit) => (o.def.commander ? o.cx + 0.5 : o.x)
+    const hy = (o: Unit) => (o.def.commander ? o.cy + 0.5 : o.y)
+    const alliesNear = (src: Unit, r: number) => this.units.filter((o) => o !== src && Math.hypot(hx(o) - hx(src), hy(o) - hy(src)) <= r + 1e-6).length
     for (const u of this.units) {
       // one entry per (source, type): a source's own auras of one kind add up before stacking
       const bySrc = new Map<string, BuffEntry>()
@@ -610,7 +754,7 @@ export class Sim {
       const heat: number[] = []
       for (const { u: src, a } of auras) {
         if (src === u) continue
-        const d = Math.hypot(src.x - u.x, src.y - u.y)
+        const d = Math.hypot(hx(src) - hx(u), hy(src) - hy(u))
         for (const au of a) {
           if (d > au.radius + 1e-6) continue
           if (au.filter && au.filter !== u.stats.damageType) continue
@@ -707,7 +851,7 @@ export class Sim {
   energyRateNow(): number {
     let rate = 0
     for (const [nx, ny] of this.map.def.energyNodes)
-      if (this.units.some((u) => Math.abs(u.x - nx) <= 1.01 + (u.def.footprint - 1) / 2 && Math.abs(u.y - ny) <= 1.01 + (u.def.footprint - 1) / 2)) rate += 0.3
+      if (this.units.some((u) => Math.abs(u.cx + u.def.footprint / 2 - nx) <= 1.01 + (u.def.footprint - 1) / 2 && Math.abs(u.cy + u.def.footprint / 2 - ny) <= 1.01 + (u.def.footprint - 1) / 2)) rate += 0.3
     for (const u of this.units) {
       if (u.def.base.kind !== 'reactor' || u.stallUntil > this.time) continue
       const onNode = this.map.def.energyNodes.some(([nx, ny]) => nx >= u.cx && nx <= u.cx + 2 && ny >= u.cy && ny <= u.cy + 2)
@@ -1020,7 +1164,14 @@ export class Sim {
         e.shield = Math.min(e.maxShield, e.shield + 0.08 * e.maxShield * DT)
       if (e.dist >= len) {
         e.alive = false
-        const dmg = e.def.boss ? this.core : Math.min(this.core, e.def.leak)
+        let leak = e.def.leak
+        if (!e.def.boss && this.beaconUntil > now) {
+          this.beaconFrac += leak * this.beaconCut
+          const saved = Math.floor(this.beaconFrac)
+          this.beaconFrac -= saved
+          leak -= saved
+        }
+        const dmg = e.def.boss ? this.core : Math.min(this.core, leak)
         this.core -= dmg
         this.coreHitsBy.set(e.def.id, (this.coreHitsBy.get(e.def.id) ?? 0) + dmg)
         const st = this.statFor(e.wave)
@@ -1107,6 +1258,7 @@ export class Sim {
   private unitStep(u: Unit, now: number) {
     const b = u.stats
     u.fired++
+    if (u.def.commander) this.patrolStep(u)
     if (u.stallUntil > now) return // overheated: no turning, no firing
     u.cooldown -= DT
     if (b.kind === 'aura') return
@@ -1431,6 +1583,11 @@ export class Sim {
       st.income += reward
       st.kills++
     }
+    for (const c of this.units)
+      if (c.def.commander) {
+        if (e.def.boss && !e.def.attached) this.gainXp(c, c.def.commander.xpBoss)
+        if ((e.x - c.x) ** 2 + (e.y - c.y) ** 2 <= this.range(c) ** 2) this.gainXp(c, c.def.commander.xpKill)
+      }
     if (src) {
       src.kills++
       if (src.stats.energyPerKill > 0) this.addEnergy(src.stats.energyPerKill)
@@ -1524,6 +1681,7 @@ export class Sim {
         }
         this.credits += bonus + extra
         if (st) st.income += bonus + extra
+        for (const u of this.units) if (u.def.commander) this.gainXp(u, u.def.commander.xpWave)
         this.events.push({ e: 'waveClear', wave: w.index, bonus })
       }
     }
@@ -1576,6 +1734,12 @@ export class Sim {
       mix(u.damage)
       mix(u.cooldown)
       for (const l of u.levels) mix(l)
+      if (u.def.commander) {
+        mix(u.level)
+        mix(u.xp)
+        mix(u.x)
+        mix(u.y)
+      }
     }
     return (h >>> 0).toString(16).padStart(8, '0')
   }

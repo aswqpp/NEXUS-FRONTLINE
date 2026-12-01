@@ -36,7 +36,9 @@ export function rankedCells(data: GameData, sim: Sim) {
         const v = sim.map.coverage(x + c, y + c, Math.max(d.base.range, 1), !d.base.elevated)
         if (v > 0) cells.push({ c: [x, y], v })
       }
-    cells.sort((a, b) => b.v - a.v || a.c[1] - b.c[1] || a.c[0] - b.c[0])
+    // a command unit's abilities run on energy: next to a node first (07장), then coverage
+    const nodeNear = ([x, y]: [number, number]) => (d.commander && sim.map.def.energyNodes.some(([nx, ny]) => Math.abs(x + 0.5 - nx) <= 1.01 && Math.abs(y + 0.5 - ny) <= 1.01) ? 1 : 0)
+    cells.sort((a, b) => nodeNear(b.c) - nodeNear(a.c) || b.v - a.v || a.c[1] - b.c[1] || a.c[0] - b.c[0])
     out.set(id, cells.map((c) => c.c))
   }
   return out
@@ -103,6 +105,10 @@ export function play(
       const wantUnits = Math.min(WIDEN.cap, Math.round(3 + sim.wave * WIDEN.perWave))
       if (sim.units.length >= wantUnits && tryUpgrade(Math.min(sim.credits, nextCost * upRatio))) continue
       const id = order[i % order.length]
+      if (data.units.get(id)!.commander && sim.units.some((u) => u.def.commander)) {
+        i++ // one command unit per battle: skip later copies in the order
+        continue
+      }
       if (sim.credits < data.units.get(id)!.cost) {
         if (tryUpgrade(sim.credits)) continue
         return
@@ -122,6 +128,7 @@ export function play(
       spend()
       sim.command({ t: 'wave' })
     }
+    if (sim.tick % 10 === 0 && !process.env.NO_ABILITY) commanderAct(sim)
     sim.step()
     sim.events.length = 0
   }
@@ -133,6 +140,34 @@ export function play(
   }
   if (process.env.SHARE) console.error([...by].map(([k, v]) => `${k} ${(100 * v / tot).toFixed(0)}%`).join(" "), sim.units.map((u) => `${u.def.code}:${u.levels.join("")}`).join(" "))
   return { won: sim.state === "won", core: sim.core, wave: sim.wave, top: by.size ? Math.max(...by.values()) / Math.max(1, tot) : 0 }
+}
+
+/** A simple player for command abilities: 연안 포격 on the densest stretch of path (5+ enemies or
+ *  the boss), 구조 신호 when a non-boss enemy is about to reach the core. */
+export function commanderAct(sim: Sim) {
+  const k = sim.units.find((u) => u.def.commander)
+  if (!k || sim.state !== 'running') return
+  const st = sim.abilityStatus(k, 'strike')
+  if (st.ok && st.def) {
+    const half = st.def.params.length / 2
+    let best = 0
+    let bestD = 0
+    for (let d = half; d < sim.map.length; d += 0.5) {
+      let n = 0
+      for (const e of sim.enemies) if (e.alive && Math.abs(e.dist - d) <= half) n += e.def.boss ? 5 : 1
+      if (n > best) {
+        best = n
+        bestD = d
+      }
+    }
+    if (best >= 5) {
+      const p = { x: 0, y: 0, angle: 0 }
+      sim.map.posAt(bestD, p)
+      sim.command({ t: 'ability', id: k.id, ability: 'strike', at: [p.x, p.y] })
+    }
+  }
+  if (sim.abilityStatus(k, 'beacon').ok && sim.enemies.some((e) => e.alive && !e.def.boss && e.dist > sim.map.length - 4))
+    sim.command({ t: 'ability', id: k.id, ability: 'beacon' })
 }
 
 export interface Dist {
