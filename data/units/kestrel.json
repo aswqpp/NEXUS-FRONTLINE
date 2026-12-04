@@ -1,0 +1,65 @@
+{
+  "id": "kestrel",
+  "name": "KESTREL",
+  "code": "KST",
+  "role": "commander",
+  "cost": 450,
+  "footprint": 1,
+  "base": {
+    "kind": "gun",
+    "damage": 5,
+    "damageType": "kinetic",
+    "fireInterval": 0.4,
+    "range": 3.5,
+    "pierce": 1,
+    "armorPen": 0,
+    "projectileSpeed": 18,
+    "elevated": true,
+    "detect": false,
+    "antiAir": true
+  },
+  "summary": "레온 바이스의 연안 초계기 HCG-7. 업그레이드 대신 레벨, 능력 2개. 판매 불가.",
+  "commander": {
+    "maxLevel": 20,
+    "xpBase": 40,
+    "xpStep": 12,
+    "xpWave": 40,
+    "xpKill": 1,
+    "xpBoss": 60,
+    "damagePerLevel": 0.04,
+    "patrol": 2,
+    "patrolSpeed": 1,
+    "moveCost": 100,
+    "milestones": [
+      { "level": 5, "text": "은폐 탐지 (측면 센서 포드)", "effects": [{ "op": "set", "stat": "detect", "value": true }] },
+      { "level": 10, "text": "연안 포격 길이 4→6칸 (주익 확장)", "effects": [{ "op": "param", "ability": "strike", "param": "length", "value": 6 }] },
+      { "level": 15, "text": "구조 신호 10→14초 (후방 보조 엔진)", "effects": [{ "op": "param", "ability": "beacon", "param": "time", "value": 14 }] },
+      {
+        "level": 20,
+        "text": "연사 0.40→0.28s, 연안 포격 피해 2배 (금색 표지)",
+        "effects": [
+          { "op": "set", "stat": "fireInterval", "value": 0.28 },
+          { "op": "param", "ability": "strike", "param": "mul", "value": 2 }
+        ]
+      }
+    ],
+    "abilities": [
+      {
+        "id": "strike",
+        "name": "연안 포격",
+        "text": "지정한 경로 지점을 중심으로 경로를 따라 폭격",
+        "energy": 30,
+        "cooldown": 40,
+        "params": { "length": 4, "damage": 60, "perLevel": 0.04, "mul": 1 }
+      },
+      {
+        "id": "beacon",
+        "name": "구조 신호",
+        "text": "코어가 받는 피해 50% 감소 (보스 도달은 막지 못함)",
+        "energy": 25,
+        "cooldown": 70,
+        "params": { "time": 10, "reduction": 0.5 }
+      }
+    ]
+  }
+}

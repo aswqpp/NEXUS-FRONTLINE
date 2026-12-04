@@ -1,0 +1,335 @@
+{
+ "balanced": {
+  "order": [
+   "kestrel",
+   "sentinel",
+   "sentinel",
+   "cryo",
+   "arc",
+   "railx",
+   "sentinel",
+   "arc",
+   "railx",
+   "sentinel",
+   "sentinel",
+   "cryo"
+  ],
+  "plans": {
+   "sentinel": {
+    "a": [
+     "C",
+     "C",
+     "C",
+     "A",
+     "A"
+    ],
+    "aUnits": 1,
+    "b": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A",
+     "C",
+     "C"
+    ]
+   },
+   "railx": {
+    "a": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A",
+     "C",
+     "C"
+    ],
+    "aUnits": 3,
+    "b": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A",
+     "C",
+     "C"
+    ]
+   },
+   "arc": {
+    "a": [
+     "C",
+     "C",
+     "A",
+     "C"
+    ],
+    "aUnits": 0,
+    "b": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A",
+     "B",
+     "B"
+    ]
+   },
+   "cryo": {
+    "a": [
+     "B",
+     "B",
+     "B",
+     "B",
+     "B",
+     "A",
+     "A"
+    ],
+    "aUnits": 3,
+    "b": [
+     "B",
+     "C",
+     "B",
+     "B",
+     "B",
+     "B"
+    ]
+   },
+   "overclock": {
+    "a": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A",
+     "C",
+     "C"
+    ],
+    "aUnits": 0,
+    "b": [
+     "B",
+     "B",
+     "B",
+     "B"
+    ]
+   },
+   "reactor": {
+    "a": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A",
+     "C",
+     "C"
+    ],
+    "aUnits": 2,
+    "b": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A",
+     "C",
+     "C"
+    ]
+   },
+   "kestrel": {
+    "a": [
+     "A",
+     "B",
+     "A",
+     "B",
+     "B",
+     "B",
+     "B"
+    ],
+    "aUnits": 1,
+    "b": [
+     "A",
+     "C",
+     "A",
+     "A",
+     "A",
+     "A"
+    ]
+   }
+  },
+  "cap": 12,
+  "perWave": 0.8,
+  "upRatio": 1.5055201358627528
+ },
+ "monoSentinel": {
+  "order": [
+   "kestrel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "sentinel",
+   "kestrel",
+   "sentinel",
+   "kestrel",
+   "kestrel",
+   "sentinel",
+   "sentinel"
+  ],
+  "plans": {
+   "sentinel": {
+    "a": [
+     "C",
+     "C",
+     "C",
+     "C",
+     "C"
+    ],
+    "aUnits": 1,
+    "b": [
+     "A",
+     "A",
+     "C",
+     "A",
+     "A",
+     "A",
+     "C"
+    ]
+   },
+   "kestrel": {
+    "a": [
+     "A",
+     "C",
+     "C",
+     "C",
+     "C",
+     "C"
+    ],
+    "aUnits": 0,
+    "b": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A"
+    ]
+   }
+  },
+  "cap": 8,
+  "perWave": 0.8365460629574952,
+  "upRatio": 0.9120549228973687
+ },
+ "monoRail": {
+  "order": [
+   "kestrel",
+   "kestrel",
+   "kestrel",
+   "railx",
+   "railx",
+   "railx",
+   "kestrel",
+   "railx",
+   "kestrel",
+   "railx",
+   "kestrel",
+   "railx"
+  ],
+  "plans": {
+   "railx": {
+    "a": [
+     "A",
+     "C",
+     "A",
+     "A",
+     "A",
+     "A",
+     "C"
+    ],
+    "aUnits": 1,
+    "b": [
+     "A",
+     "B",
+     "B",
+     "A",
+     "A",
+     "A"
+    ]
+   },
+   "kestrel": {
+    "a": [
+     "A",
+     "C",
+     "A",
+     "A",
+     "A"
+    ],
+    "aUnits": 1,
+    "b": [
+     "A",
+     "A",
+     "A",
+     "C",
+     "A",
+     "A"
+    ]
+   }
+  },
+  "cap": 20,
+  "perWave": 1.5,
+  "upRatio": 1.2300218819640576
+ },
+ "monoArc": {
+  "order": [
+   "kestrel",
+   "arc",
+   "kestrel",
+   "arc",
+   "arc",
+   "arc",
+   "arc",
+   "arc",
+   "kestrel",
+   "kestrel",
+   "arc",
+   "arc"
+  ],
+  "plans": {
+   "arc": {
+    "a": [
+     "C",
+     "C",
+     "C",
+     "C",
+     "C"
+    ],
+    "aUnits": 1,
+    "b": [
+     "A",
+     "A",
+     "C",
+     "A",
+     "A",
+     "A",
+     "C"
+    ]
+   },
+   "kestrel": {
+    "a": [
+     "A",
+     "C",
+     "C",
+     "C",
+     "C",
+     "C"
+    ],
+    "aUnits": 0,
+    "b": [
+     "A",
+     "A",
+     "A",
+     "A",
+     "A"
+    ]
+   }
+  },
+  "cap": 8,
+  "perWave": 0.8365460629574952,
+  "upRatio": 2.5346532268449664
+ }
+}

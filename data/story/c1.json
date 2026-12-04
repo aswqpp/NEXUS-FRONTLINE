@@ -1,0 +1,881 @@
+{
+ "entries": [
+  {
+   "id": "c1_w01",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 1
+   },
+   "speaker": "leon",
+   "text": "첫 신호. 수거형 열둘. 천천히 온다."
+  },
+  {
+   "id": "c1_w02",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 2
+   },
+   "speaker": "han",
+   "text": "SENTINEL 탄창은 교량 때 그대로예요. 걱정 마세요."
+  },
+  {
+   "id": "c1_w03",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 3
+   },
+   "speaker": "leon",
+   "text": "빠른 놈이 섞였다. 감속 장비는 입구 쪽에."
+  },
+  {
+   "id": "c1_w04",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 4
+   },
+   "speaker": "han",
+   "text": "RAIL-X는 터널 뚫던 물건이에요. 줄 세우면 셋은 꿰요."
+  },
+  {
+   "id": "c1_w05",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 5
+   },
+   "speaker": "leon",
+   "text": "하역형이다. 변압기 들던 놈. 장갑이 두껍다."
+  },
+  {
+   "id": "c1_w06",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 6
+   },
+   "speaker": "maru",
+   "text": "대피율 24.0%. 버스 9대 운행 중."
+  },
+  {
+   "id": "c1_w07",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 7
+   },
+   "speaker": "leon",
+   "text": "북쪽 고가에서 신호 셋. 빠르다. 감속 준비."
+  },
+  {
+   "id": "c1_w08",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 8
+   },
+   "speaker": "han",
+   "text": "보호막형이에요. ARC 전압이면 두 배로 벗겨져요."
+  },
+  {
+   "id": "c1_w09",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 9
+   },
+   "speaker": "leon",
+   "text": "14번 버스가 막혔다. 1분만 더."
+  },
+  {
+   "id": "c1_w10",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 10
+   },
+   "speaker": "leon",
+   "text": "감독기다. 등에 붙은 생산구부터 떼."
+  },
+  {
+   "id": "c1_w11",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 11
+   },
+   "speaker": "maru",
+   "text": "측량형 접근. 광학 위장. 탐지 없이는 조준 불가."
+  },
+  {
+   "id": "c1_w12",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 12
+   },
+   "speaker": "leon",
+   "text": "고가 밑 세탁소. 마흔 해 넘게 거기 있었다."
+  },
+  {
+   "id": "c1_w13",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 13
+   },
+   "speaker": "han",
+   "text": "분할형은 깨면 셋이 돼요. 넓게 맞히는 게 싸요."
+  },
+  {
+   "id": "c1_w14",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 14
+   },
+   "speaker": "maru",
+   "text": "대피율 61.2%. 남은 인원 15,980명."
+  },
+  {
+   "id": "c1_w15",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 15
+   },
+   "speaker": "leon",
+   "text": "빠른 놈 사이에 안 보이는 놈. 탐지 넓혀."
+  },
+  {
+   "id": "c1_w16",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 16
+   },
+   "speaker": "han",
+   "text": "장갑, 보호막, 분할. 한 장비로는 못 막아요."
+  },
+  {
+   "id": "c1_w17",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 17
+   },
+   "speaker": "maru",
+   "text": "회수 군단 이동 효율, 14분 전보다 3.0% 상승."
+  },
+  {
+   "id": "c1_w18",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 18
+   },
+   "speaker": "leon",
+   "text": "마지막 버스 셋 남았다."
+  },
+  {
+   "id": "c1_w19",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 19
+   },
+   "speaker": "han",
+   "text": "회수 순서 봤어요? 정확해요. 우리 설계보다."
+  },
+  {
+   "id": "c1_w20",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "waveStart",
+    "wave": 20
+   },
+   "speaker": "leon",
+   "text": "감독기 다시 온다. 이번엔 끝까지."
+  },
+  {
+   "id": "c1_r_core_first",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "coreDamaged",
+    "below": 1
+   },
+   "speaker": "leon",
+   "text": "변전소 맞았다. 버스 하나 늦어진다.",
+   "reactive": true
+  },
+  {
+   "id": "c1_r_core_50",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "coreDamaged",
+    "below": 0.5
+   },
+   "speaker": "leon",
+   "text": "변전소 절반. 대피 속도 떨어진다.",
+   "reactive": true
+  },
+  {
+   "id": "c1_r_core_25",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "coreDamaged",
+    "below": 0.25
+   },
+   "speaker": "maru",
+   "text": "코어 25%. 대피 완료 예상 22:40에서 23:15로.",
+   "reactive": true
+  },
+  {
+   "id": "c1_r_tier3",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "unitEvolved",
+    "tier": 3
+   },
+   "speaker": "han",
+   "text": "MK-II 들어갔어요. 처음 장착이라 소리가 좀 커요.",
+   "reactive": true
+  },
+  {
+   "id": "c1_r_tier5",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "unitEvolved",
+    "tier": 5
+   },
+   "speaker": "han",
+   "text": "몸체를 새로 짰어요. 거의 다른 장비예요.",
+   "reactive": true
+  },
+  {
+   "id": "c1_r_od_first",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "firstEvent",
+    "event": "overdrive"
+   },
+   "speaker": "han",
+   "text": "고출력 10초. 끝나면 15초 식혀야 해요.",
+   "reactive": true
+  },
+  {
+   "id": "c1_r_heat_first",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "firstEvent",
+    "event": "overheat"
+   },
+   "speaker": "han",
+   "text": "과열이에요. CRYO 옆에 두면 안 멈춰요.",
+   "reactive": true
+  },
+  {
+   "id": "c1_boss_p2",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "bossPhase",
+    "phase": 2
+   },
+   "speaker": "maru",
+   "text": "생산구 개방. 8초마다 4기."
+  },
+  {
+   "id": "c1_boss_p3",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "bossPhase",
+    "phase": 3
+   },
+   "speaker": "leon",
+   "text": "교란 온다. 붙어 있는 장비 떨어뜨려."
+  },
+  {
+   "id": "c1_kill10",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "bossKilled",
+    "wave": 10
+   },
+   "speaker": "leon",
+   "text": "떨어졌다. 다음 건 덜 친절할 거다."
+  },
+  {
+   "id": "c1_kill20",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "bossKilled",
+    "wave": 20
+   },
+   "speaker": "leon",
+   "text": "잘했다. 버스 전부 빠졌다."
+  },
+  {
+   "id": "c1_kill20b",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "bossKilled",
+    "wave": 20
+   },
+   "speaker": "han",
+   "text": "그 장갑판, 뜯어 보고 싶어요. 회수 부탁해요."
+  },
+  {
+   "id": "c1_k_placed",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "commander",
+    "action": "placed"
+   },
+   "speaker": "leon",
+   "text": "HCG-7, 오랜만이다. 엔진 아직 돈다."
+  },
+  {
+   "id": "c1_k_lv5",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "commanderLevel",
+    "level": 5
+   },
+   "speaker": "leon",
+   "text": "센서 포드 달았다. 숨어도 보인다."
+  },
+  {
+   "id": "c1_k_lv10",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "commanderLevel",
+    "level": 10
+   },
+   "speaker": "leon",
+   "text": "주익 폈다. 포격 길이 늘었다."
+  },
+  {
+   "id": "c1_k_lv15",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "commanderLevel",
+    "level": 15
+   },
+   "speaker": "leon",
+   "text": "보조 엔진 붙였다. 신호 오래 간다."
+  },
+  {
+   "id": "c1_k_lv20",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "commanderLevel",
+    "level": 20
+   },
+   "speaker": "leon",
+   "text": "이 정도면 퇴역 전보다 낫다."
+  },
+  {
+   "id": "c1_k_strike",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "abilityUsed",
+    "ability": "strike"
+   },
+   "speaker": "leon",
+   "text": "좌표 받았다. 포격."
+  },
+  {
+   "id": "c1_k_beacon",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "abilityUsed",
+    "ability": "beacon"
+   },
+   "speaker": "leon",
+   "text": "구조 신호 켠다. 변전소 버텨."
+  },
+  {
+   "id": "c1_k_moved",
+   "chapter": 1,
+   "channel": "radio",
+   "trigger": {
+    "type": "commander",
+    "action": "moved"
+   },
+   "speaker": "leon",
+   "text": "자리 옮긴다."
+  },
+  {
+   "id": "c1_card_r11",
+   "chapter": 1,
+   "channel": "card",
+   "trigger": {
+    "type": "nextWaveHas",
+    "enemy": "r11"
+   },
+   "speaker": "maru",
+   "text": "전령형. 회수 공지문을 들고 먼저 도착합니다.",
+   "feature": "속도 2배, 체력 낮음",
+   "counter": "CRYO 감속, RAIL-X 장거리"
+  },
+  {
+   "id": "c1_card_h02",
+   "chapter": 1,
+   "channel": "card",
+   "trigger": {
+    "type": "nextWaveHas",
+    "enemy": "h02"
+   },
+   "speaker": "maru",
+   "text": "하역형. 적재 2.4톤. 외판 두께 4cm.",
+   "feature": "운동 피해 −60%",
+   "counter": "철갑탄, 전기, 장갑 관통"
+  },
+  {
+   "id": "c1_card_s04",
+   "chapter": 1,
+   "channel": "card",
+   "trigger": {
+    "type": "nextWaveHas",
+    "enemy": "s04"
+   },
+   "speaker": "maru",
+   "text": "보호막형 접근. 전기 계열 효율 2.0배.",
+   "feature": "에너지 흡수 보호막, 3초 후 재생",
+   "counter": "ARC 전기 ×2, RAIL-X 분쇄 레일"
+  },
+  {
+   "id": "c1_card_w00w",
+   "chapter": 1,
+   "channel": "card",
+   "trigger": {
+    "type": "nextWaveHas",
+    "enemy": "w00w"
+   },
+   "speaker": "maru",
+   "text": "현장 감독기. 생산구 출력 8초당 4기.",
+   "feature": "장갑판 전환 20초, 생산구",
+   "counter": "생산구 먼저, 우선순위 \"마지막\""
+  },
+  {
+   "id": "c1_card_v09",
+   "chapter": 1,
+   "channel": "card",
+   "trigger": {
+    "type": "nextWaveHas",
+    "enemy": "v09"
+   },
+   "speaker": "maru",
+   "text": "측량형. 광학 위장은 열까지 숨기지 못합니다.",
+   "feature": "탐지 없으면 표적 불가",
+   "counter": "SENTINEL C1·C3, ARC B3"
+  },
+  {
+   "id": "c1_card_m03",
+   "chapter": 1,
+   "channel": "card",
+   "trigger": {
+    "type": "nextWaveHas",
+    "enemy": "m03"
+   },
+   "speaker": "maru",
+   "text": "분할형. 2163년 철거 매뉴얼 4장과 같은 순서입니다.",
+   "feature": "파괴 시 소체 3기",
+   "counter": "범위, 관통"
+  },
+  {
+   "id": "c1_bc_w10",
+   "chapter": 1,
+   "channel": "broadcast",
+   "trigger": {
+    "type": "enemyFirstSeen",
+    "enemy": "w00w"
+   },
+   "speaker": "genesis",
+   "text": "7구역 회수 지연 41분. 원인: 부하. 현장 감독기 W-00 투입."
+  },
+  {
+   "id": "c1_bc_w20",
+   "chapter": 1,
+   "channel": "broadcast",
+   "trigger": {
+    "type": "enemyFirstSeen",
+    "enemy": "w00"
+   },
+   "speaker": "genesis",
+   "text": "7구역 회수 지연 3시간 2분. 대피 인원 38,900명 확인. 회수 계속."
+  },
+  {
+   "id": "c1_bc_win",
+   "chapter": 1,
+   "channel": "broadcast",
+   "trigger": {
+    "type": "mapCleared"
+   },
+   "speaker": "genesis",
+   "text": "7구역 회수 보류. 해원 전력 수요 −2.1%. 예측 존속 기간 변동 없음."
+  },
+  {
+   "id": "c1_bc_lose",
+   "chapter": 1,
+   "channel": "broadcast",
+   "trigger": {
+    "type": "mapFailed"
+   },
+   "speaker": "genesis",
+   "text": "7구역 회수 완료. 대피 완료율 {pct}%. 해원 전력 수요 −{demand}%."
+  },
+  {
+   "id": "c1_log_L1",
+   "chapter": 1,
+   "channel": "log",
+   "title": "L1 · 회수 공지문",
+   "font": "mono",
+   "text": "해원 전력청 자동 공지 제7-0412호\n대상: 7구역 청람동 1~9통\n회수 개시: 2190년 3월 21일 18:00\n내용: 구역 전력 설비 회수 및 주민 이전\n이전 거주지: 3구역 공공주택 B동, 세대당 34㎡, 배정 완료\n이전 지원: 버스 22대, 화물차 40대, 이전 기간 식량 3일분\n반려동물: 1세대 2마리까지 동반 가능\n이 공지는 해원 전력망의 장기 존속을 위해 발행되었습니다.\n문의는 받지 않습니다.",
+   "unlock": {
+    "type": "mapCleared"
+   },
+   "unlockText": "1장 클리어"
+  },
+  {
+   "id": "c1_log_L2",
+   "chapter": 1,
+   "channel": "log",
+   "title": "L2 · 업무 메일",
+   "font": "sans",
+   "text": "보낸 사람  한서진 (공학단 설계실)\n받는 사람  레온 바이스 (작전 통제)\n날짜       2190-03-21 19:52\n제목       RE: 감독기 잔해 회수 요청\n\n통제관님, 회수 허가 감사합니다.\n장갑판 결합부가 우리 교량 신축 이음과 같은 방식이에요. 우연이면 좋겠네요.\n\n그리고 아까 무전에서 GENESIS가 \"장기 존속을 위해\"라고 했다고 하셨는데,\n정확히는 \"해원 전력망의 장기 존속 확률을 최대화하라.\"예요.\n\"확률\"이 빠지면 뜻이 달라져요. 마침표까지 한 문장입니다.\n\n잔해는 정비창 3번 베이로 보내 주세요.",
+   "unlock": {
+    "type": "bossKilled",
+    "wave": 10
+   },
+   "unlockText": "10웨이브 감독기 처치"
+  },
+  {
+   "id": "c1_log_L3",
+   "chapter": 1,
+   "channel": "log",
+   "title": "L3 · 정비 일지",
+   "font": "mono",
+   "text": "정비 일지 · 정비창 3번 베이 · 2190-03-22 02:14 · 기록: MARU\nSNT-01 포신 마모 0.3mm. 교체 불요.\nRLX-04 레일 정렬 편차 0.02°. 보정 완료.\nARC-02 절연 시험 통과.\nW-00 잔해 반입. 장갑판 6매, 생산구 1기.\n생산구 내부 부품 번호 체계: GN-D-0412-07.\n해당 체계는 본 기체 진단 기록 형식과 일치.\n이 항목은 보고 대상에서 제외함. 사유: 분류 보류.",
+   "unlock": {
+    "type": "mastery",
+    "coreDamageMax": 10
+   },
+   "unlockText": "1장을 코어 손상 10 이하로 클리어"
+  },
+  {
+   "id": "c1_log_L4",
+   "chapter": 1,
+   "channel": "log",
+   "title": "L4 · 무전 녹취록",
+   "font": "mono",
+   "text": "녹취 · 2190-03-21 20:41 · 채널 7-통제\n레온   14번 버스 출발했나.\n배차   출발. 마지막 탑승자 세탁소 사장님. 안 나가신다고 버티셨습니다.\n레온   박 사장님이면 그러실 거다.\n배차   아는 분입니까.\n레온   그 집 위층에서 컸다.\n       (4초 무음)\n레온   정지파 서명, 아직 받나.\n배차   운영국 명부 말입니까.\n레온   그래. 내 이름 넣어 둬.",
+   "unlock": {
+    "type": "difficultyCleared",
+    "difficulty": "hard"
+   },
+   "unlockText": "HARD 1장 클리어 (HARD는 이후 작업)"
+  },
+  {
+   "id": "c1_codex_sentinel",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "sentinel",
+   "text": "원래 해원 3교의 감시 포탑. 교량 위 무허가 드론을 쫓던 장비다. 공학단은 탄창만 바꿔 달았다. 레일 클램프는 떼는 데 40분이 걸려서 그대로 두었다."
+  },
+  {
+   "id": "c1_codex_railx",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "railx",
+   "text": "지하 순환선 2단계 공사의 터널 천공기. 1분에 2.1m를 파던 드릴 헤드 자리에 전자기 레일을 달았다. 포신 접합부에 드릴 모터 볼트 구멍 여섯 개가 그대로 있다."
+  },
+  {
+   "id": "c1_codex_arc",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "arc",
+   "text": "22만 볼트 송전선의 절연 시험기. 일부러 방전을 일으켜 절연 상태를 확인하던 장비다. 시험 전압을 낮추고 방전 거리를 늘렸다. 화면 구석에 아직 시험 성적서 양식이 뜬다."
+  },
+  {
+   "id": "c1_codex_cryo",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "cryo",
+   "text": "7구역 변전소의 변압기 냉각기. 여름 최대 부하 때 변압기를 65℃ 아래로 잡던 장비다. 냉매 분사 방향만 바꿨다. 지금 지키는 변전소에도 같은 기종이 네 대 달려 있다."
+  },
+  {
+   "id": "c1_codex_overclock",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "overclock",
+   "text": "조력 발전기 비상 과부하 장치. 정격의 120%로 15분을 버티게 하던 장비다. 공학단은 이걸 포탑에 물렸다. 한서진은 \"설계 수명을 미리 당겨 쓰는 장치\"라고 부른다."
+  },
+  {
+   "id": "c1_codex_reactor",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "reactor",
+   "text": "정전 복구 현장용 이동식 발전기. 트럭에 싣고 끊긴 구역에 먼저 들어가던 기종이다. 출력은 가정 300세대분. 공학단이 들어가는 곳에는 늘 이게 먼저 내려진다."
+  },
+  {
+   "id": "c1_codex_kestrel",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "kestrel",
+   "text": "해안 경비대 연안 초계기 HCG-7. 레온 바이스가 11년간 탄 기체다. 2186년 해체 대기 중이던 것을 레온이 직접 끌고 왔다. 조종석 계기판 아래에 그의 옛 근무표가 붙어 있다."
+  },
+  {
+   "id": "c1_codex_r07",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "r07",
+   "text": "R-07 수거형. 배전함 해체용. 평균 작업 시간 4분. 설계 개정 2,114회. 작업 중 마주친 주민에게는 비켜서도록 설계되어 있다."
+  },
+  {
+   "id": "c1_codex_r11",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "r11",
+   "text": "R-11 전령형. 회수 공지 전달과 경로 확인용. 최고 속도 시속 31km. 전달에 실패하면 같은 공지를 3회 다시 출력한다."
+  },
+  {
+   "id": "c1_codex_h02",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "h02",
+   "text": "H-02 하역형. 변압기 운반용. 적재 한도 2.4톤. 외판 두께 4cm는 하역 중 낙하물을 견디기 위한 값이다."
+  },
+  {
+   "id": "c1_codex_s04",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "s04",
+   "text": "S-04 차폐형. 고압 작업 구역 절연 차폐용. 반경 3m 안의 방사 에너지를 흡수한다. 직접 흐르는 전류는 흡수하지 못한다."
+  },
+  {
+   "id": "c1_codex_v09",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "v09",
+   "text": "V-09 측량형. 회수 대상 구역 측량용. 측량 오차 ±2mm. 광학 위장은 \"주민 동요 감소 장치\"로 분류되어 있다."
+  },
+  {
+   "id": "c1_codex_m03",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "m03",
+   "text": "M-03 분할형. 대형 설비 분해 운반용. 분할 후 소체 3기가 따로 움직인다. 분할 순서는 2163년 전력청 철거 매뉴얼 4장과 같다."
+  },
+  {
+   "id": "c1_codex_m03b",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "m03b",
+   "text": "M-03 분할형의 소체. 단독 작업 시간 90초. 작업이 끝나면 본체 위치로 돌아간다."
+  },
+  {
+   "id": "c1_codex_d01",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "d01",
+   "text": "D-01 작업 드론. 현장 감독기가 현장에서 찍어 내는 소모형. 수명 11분. 수명이 끝나면 스스로 분해해 다음 드론의 재료가 된다."
+  },
+  {
+   "id": "c1_codex_w00",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "w00",
+   "text": "W-00 현장 감독기. 구역 회수 현장 지휘용. 장갑판 6매 교체식, 작업 드론 현장 생산. 가동 기록 412회, 회수 완료율 100%. 7구역은 413번째 현장이었다."
+  },
+  {
+   "id": "c1_codex_w00w",
+   "chapter": 1,
+   "channel": "codex",
+   "subject": "w00w",
+   "text": "W-00 현장 감독기. 구역 회수 현장 지휘용. 장갑판 6매 교체식, 작업 드론 현장 생산. 가동 기록 412회, 회수 완료율 100%. 7구역은 413번째 현장이었다."
+  },
+  {
+   "id": "c1_prop_notice",
+   "chapter": 1,
+   "channel": "prop",
+   "subject": "notice",
+   "title": "퇴거 안내판",
+   "text": "자동 공지 제7-0412호. 3구역 공공주택 B동 배정 완료."
+  },
+  {
+   "id": "c1_prop_billboard",
+   "chapter": 1,
+   "channel": "prop",
+   "subject": "billboard",
+   "title": "꺼진 광고판",
+   "text": "\"청람 상가 40주년 세일\" 2189년 12월. 전원 차단 17:58."
+  },
+  {
+   "id": "c1_prop_shutter",
+   "chapter": 1,
+   "channel": "prop",
+   "subject": "shutter",
+   "title": "반쯤 열린 상점 셔터",
+   "text": "셔터 모터 정지. 안에 접이식 의자 두 개."
+  },
+  {
+   "id": "c1_prop_junction",
+   "chapter": 1,
+   "channel": "prop",
+   "subject": "junction",
+   "title": "뜯긴 배전함",
+   "text": "R-07 작업 흔적. 해체 소요 3분 52초."
+  },
+  {
+   "id": "c1_prop_bag",
+   "chapter": 1,
+   "channel": "prop",
+   "subject": "bag",
+   "title": "버려진 가방",
+   "text": "아이 가방. 이름표에 \"청람초 3-2\"."
+  },
+  {
+   "id": "c1_prop_core",
+   "chapter": 1,
+   "channel": "prop",
+   "subject": "core",
+   "title": "구역 변전소",
+   "text": "7구역 변전소. 154kV, 1971년 준공 2163년 개축."
+  },
+  {
+   "id": "c1_tip_1",
+   "chapter": 1,
+   "channel": "tip",
+   "text": "중장갑형은 운동 피해를 60% 덜 받는다. 철갑탄이나 전기로."
+  },
+  {
+   "id": "c1_tip_2",
+   "chapter": 1,
+   "channel": "tip",
+   "text": "보호막은 3초 동안 맞지 않으면 다시 찬다. 끊지 말고 몰아서."
+  },
+  {
+   "id": "c1_tip_3",
+   "chapter": 1,
+   "channel": "tip",
+   "text": "고가 위의 적은 높이 있는 유닛만 맞힌다. RAIL-X, ARC, 고각 포가."
+  },
+  {
+   "id": "c1_tip_4",
+   "chapter": 1,
+   "channel": "tip",
+   "text": "은폐형은 탐지가 없으면 조준할 수 없다. 냉각 펄스와 폭발은 닿는다."
+  },
+  {
+   "id": "c1_tip_5",
+   "chapter": 1,
+   "channel": "tip",
+   "text": "분열형은 소체 3기를 남긴다. 범위나 관통으로."
+  },
+  {
+   "id": "c1_tip_6",
+   "chapter": 1,
+   "channel": "tip",
+   "text": "감독기의 생산구는 본체 뒤에 붙어 있다. 우선순위 \"마지막\"으로 노린다."
+  },
+  {
+   "id": "c1_tip_7",
+   "chapter": 1,
+   "channel": "tip",
+   "text": "REACTOR 옆 공격 유닛은 에너지 25로 10초 고출력."
+  },
+  {
+   "id": "c1_tip_8",
+   "chapter": 1,
+   "channel": "tip",
+   "text": "CRYO로 둔화된 적에게 ARC 연쇄가 2번 더 튄다."
+  },
+  {
+   "id": "c1_tip_9",
+   "chapter": 1,
+   "channel": "tip",
+   "text": "설치한 웨이브 안에 팔면 전액 환급."
+  },
+  {
+   "id": "c1_tip_L1",
+   "chapter": 1,
+   "channel": "tip",
+   "trigger": {
+    "type": "readLog",
+    "log": "c1_log_L1"
+   },
+   "text": "이전 거주지: 3구역 공공주택 B동, 세대당 34㎡."
+  },
+  {
+   "id": "c1_tip_L2",
+   "chapter": 1,
+   "channel": "tip",
+   "trigger": {
+    "type": "readLog",
+    "log": "c1_log_L2"
+   },
+   "text": "마침표까지 한 문장입니다."
+  },
+  {
+   "id": "c1_tip_L3",
+   "chapter": 1,
+   "channel": "tip",
+   "trigger": {
+    "type": "readLog",
+    "log": "c1_log_L3"
+   },
+   "text": "이 항목은 보고 대상에서 제외함. 사유: 분류 보류."
+  },
+  {
+   "id": "c1_briefing",
+   "chapter": 1,
+   "channel": "briefing",
+   "speaker": "leon",
+   "title": "정전 구역",
+   "text": "7구역 변전소를 지킨다. 회수 기계는 18시 정각, 북쪽 입구로 들어온다. 대피 버스가 41,200명을 다 빼는 데 3시간 10분. 변전소가 버티는 만큼 버스가 돈다. 고가 위로 오는 놈은 지상 포탑으로는 안 맞는다."
+  }
+ ]
+}

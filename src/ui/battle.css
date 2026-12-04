@@ -1,0 +1,1025 @@
+/* Battle screen layout (03장). 1 CSS px = 1 pt on iPad. */
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#app {
+  --hud-h: 48px;
+  --rail-w: 96px;
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ------------------------------------------------------------ buttons */
+.btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--line);
+  color: var(--text);
+  font-size: var(--t13);
+  font-weight: 600;
+  transition:
+    transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 120ms;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
+  filter: brightness(1.08);
+}
+.btn:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+.btn.primary {
+  background: var(--metal);
+  color: var(--bg);
+}
+.btn.primary:disabled {
+  background: var(--line);
+  color: var(--text-dim);
+}
+.btn.sq {
+  padding: 0;
+  width: 44px;
+}
+.btn svg {
+  width: 24px;
+  height: 24px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+
+/* ------------------------------------------------------------ HUD */
+#hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--hud-h) + var(--sat));
+  padding: var(--sat) calc(8px + var(--sar)) 0 calc(16px + var(--sal));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  z-index: 3;
+}
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.hud-c {
+  margin: 0 auto;
+}
+.hud-r {
+  display: flex;
+  gap: 4px;
+}
+.stat {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.stat b {
+  font-family: var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: var(--t15);
+}
+.stat b.big {
+  font-size: var(--t20);
+}
+.stat b.dim {
+  color: var(--text-2);
+  font-size: var(--t13);
+}
+.corebar {
+  position: relative;
+  width: 64px;
+  height: 4px;
+  background: var(--line);
+  align-self: center;
+}
+.corebar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--metal);
+}
+.corebar.hurt > i {
+  background: var(--red);
+}
+#h-core.hurt {
+  color: var(--red);
+}
+
+/* ------------------------------------------------------------ rail */
+#rail {
+  position: absolute;
+  right: 0;
+  top: calc(var(--hud-h) + var(--sat));
+  bottom: 0;
+  width: calc(var(--rail-w) + var(--sar));
+  padding: 8px calc(12px + var(--sar)) calc(20px + var(--sab)) 12px;
+  box-sizing: border-box;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  z-index: 3;
+}
+.filters {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+}
+.filters button {
+  height: 44px;
+  font-size: var(--t13);
+  color: var(--text-2);
+  border-left: 2px solid transparent;
+}
+.filters button + button {
+  border-top: 1px solid var(--line);
+}
+.filters button[aria-pressed='true'] {
+  color: var(--text);
+  border-left-color: var(--metal);
+}
+.ubtn {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  flex: none;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  padding: 4px 0 4px;
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.ubtn canvas {
+  width: 36px;
+  height: 36px;
+}
+.ubtn .code {
+  font-family: var(--f-cond);
+  font-weight: 600;
+  font-size: var(--t11);
+  letter-spacing: 0.08em;
+}
+.ubtn .price {
+  font-family: var(--f-mono);
+  font-size: var(--t11);
+  color: var(--text-2);
+}
+.ubtn.poor {
+  opacity: 0.55;
+}
+.ubtn.poor .price {
+  color: var(--red);
+}
+.ubtn.armed::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  background: var(--cyan);
+}
+.ubtn[hidden] {
+  display: none;
+}
+
+/* ------------------------------------------------------------ map */
+#map {
+  position: absolute;
+  left: 0;
+  top: calc(var(--hud-h) + var(--sat));
+  right: calc(var(--rail-w) + var(--sar));
+  bottom: 0;
+  overflow: hidden;
+}
+#map canvas {
+  display: block;
+}
+#mapui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#mapui > * {
+  pointer-events: auto;
+}
+.banner {
+  /* bottom-left: the map's top-left is the enemy entrance on Neon District */
+  position: absolute;
+  left: calc(16px + var(--sal));
+  bottom: calc(28px + var(--sab));
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 12px;
+}
+.banner .txt {
+  font-size: var(--t13);
+}
+.reason {
+  position: absolute;
+  padding: 6px 10px 6px 12px;
+  font-size: var(--t13);
+  white-space: nowrap;
+  transform: translate(-50%, -100%);
+  pointer-events: none !important;
+}
+.confirm {
+  position: absolute;
+  transform: translate(-50%, 0);
+  min-height: 56px;
+}
+
+/* ------------------------------------------------------------ selection panel */
+#sel {
+  position: absolute;
+  left: calc(8px + var(--sal));
+  right: calc(var(--rail-w) + var(--sar) + 8px);
+  bottom: 0;
+  height: calc(200px + var(--sab));
+  transform: translateY(105%);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: 2;
+}
+#sel.open {
+  transform: none;
+}
+#sel .body {
+  display: flex;
+  gap: 24px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 16px 16px calc(20px + var(--sab)) 18px;
+}
+.sel-l {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 320px;
+  flex: none;
+}
+.sel-l .kv {
+  column-gap: 20px;
+}
+.sel-name {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.sel-name h2 {
+  margin: 0;
+  font-family: var(--f-cond);
+  font-weight: 600;
+  font-size: var(--t20);
+  letter-spacing: 0.02em;
+}
+.kv {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: start;
+  column-gap: 24px;
+  row-gap: 2px;
+}
+.kv div {
+  display: flex;
+  flex-direction: column;
+}
+.kv b {
+  font-family: var(--f-mono);
+  font-weight: 500;
+  font-size: var(--t15);
+  white-space: nowrap;
+}
+.prio {
+  display: flex;
+  margin-top: auto;
+}
+.prio button {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: var(--t13);
+  color: var(--text-2);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+}
+.prio button + button {
+  border-left: 0;
+}
+.prio button[aria-pressed='true'] {
+  color: var(--text);
+  border-bottom-color: var(--cyan);
+}
+.sel-m {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.buffs {
+  font-size: var(--t11);
+  color: var(--text-2);
+  line-height: 1.4;
+}
+/* upgrade row: path + pips | next step | price, effect line below. 48pt tall */
+.up {
+  position: relative;
+  display: grid;
+  grid-template-columns: 132px 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: baseline;
+  min-height: 48px;
+  padding: 5px 12px 5px 14px;
+  box-sizing: border-box;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.up:active:not(:disabled) {
+  transform: translateY(2px);
+  filter: brightness(1.08);
+}
+.up .pn {
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: center;
+}
+.up .pips {
+  display: flex;
+  gap: 3px;
+}
+.up .pips i {
+  width: 12px;
+  height: 6px;
+  border: 1px solid var(--text-dim);
+  box-sizing: border-box;
+}
+.up .pips i.on {
+  background: var(--metal);
+  border-color: var(--metal);
+}
+.up .pips i.t6 {
+  border-color: var(--gold);
+}
+.up .pips i.t6.on {
+  background: var(--gold);
+}
+.up .nm {
+  font-size: var(--t13);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.up .price {
+  font-family: var(--f-mono);
+  font-weight: 500;
+  font-size: var(--t13);
+  white-space: nowrap;
+}
+.up .price small {
+  font-size: var(--t11);
+}
+.up .tx {
+  grid-column: 2 / 4;
+  font-size: var(--t11);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* affordable = lime (2-3 meaning: purchasable upgrade): 2pt bar + price */
+.up.s-buy::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  background: var(--lime);
+}
+.up .price.ok {
+  color: var(--lime);
+}
+.up .price.poor {
+  color: var(--red);
+}
+.up:disabled {
+  cursor: default;
+}
+.up.s-locked .nm,
+.up.s-nodata .nm,
+.up.s-max .nm {
+  color: var(--text-dim);
+}
+.up.s-nodata .pips i.t6 {
+  border-style: dashed;
+}
+.ico {
+  width: 16px;
+  height: 16px;
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+  fill: none;
+  stroke-linejoin: miter;
+  vertical-align: -3px;
+}
+.sel-m p {
+  margin: 0;
+  color: var(--text-2);
+  max-width: 320px;
+}
+.sel-r {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px;
+  flex: none;
+}
+.sell {
+  min-height: 56px;
+  min-width: 160px;
+}
+.sell.armed {
+  background: var(--text);
+  color: var(--bg);
+}
+
+/* ------------------------------------------------------------ overlays */
+#overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  z-index: 5;
+  background: rgba(16, 20, 25, 0.85);
+}
+#overlay.show {
+  display: block;
+}
+.sheet {
+  position: absolute;
+  left: calc(48px + var(--sal));
+  bottom: calc(48px + var(--sab));
+  width: 360px;
+  padding: 24px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sheet h2 {
+  margin: 0;
+  font-size: var(--t20);
+  font-weight: 600;
+}
+.sheet .menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sheet .menu .btn {
+  justify-content: flex-start;
+  min-height: 56px;
+}
+.sheet table {
+  border-collapse: collapse;
+  font-size: var(--t13);
+}
+.sheet th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--text-2);
+  padding: 4px 16px 4px 0;
+}
+.sheet td {
+  font-family: var(--f-mono);
+  text-align: right;
+}
+.sheet tr + tr {
+  border-top: 1px solid var(--line);
+}
+.err {
+  position: fixed;
+  inset: 16px;
+  padding: 16px;
+  white-space: pre-wrap;
+  font-family: var(--f-mono);
+  font-size: var(--t13);
+  color: var(--text);
+  overflow: auto;
+}
+
+/* right column actions: overdrive, abilities */
+.acts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+  min-width: 200px;
+}
+.btn.act {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  min-height: 48px;
+  padding: 4px 12px;
+  border-left: 2px solid var(--cyan);
+}
+.btn.act small {
+  font-weight: 400;
+  font-size: var(--t11);
+  color: var(--text-2);
+}
+.btn.act:disabled {
+  border-left-color: var(--line);
+}
+
+/* boss bar: fixed top centre of the map, phase ticks at 60% / 30% (09장). Never blocks touch. */
+#bossbar {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  width: min(520px, 70%);
+  padding: 6px 12px 6px 14px;
+  box-sizing: border-box;
+  pointer-events: none !important;
+}
+#bossbar[data-em] {
+  pointer-events: none;
+}
+.bb-top {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  font-size: var(--t11);
+}
+.bb-pl {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: var(--t11);
+}
+.bb-pl.warn {
+  font-family: var(--f-mono);
+  font-size: var(--t13);
+  color: var(--text);
+  line-height: 1;
+}
+.bb-bar {
+  position: relative;
+  height: 5px;
+  margin-top: 5px;
+  background: var(--line);
+}
+.bb-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--red);
+}
+.bb-bar > b {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--text);
+}
+.bb-warn {
+  min-height: 15px;
+  margin-top: 4px;
+  font-family: var(--f-mono);
+  font-size: var(--t13);
+  color: var(--text);
+}
+
+/* command unit (08장): gold is the commander colour; the rail slot sits above the filters' units */
+.ubtn[data-id='kestrel'] {
+  border-left: 2px solid var(--gold);
+}
+.ubtn.taken {
+  opacity: 0.45;
+}
+.ubtn.taken .price {
+  color: var(--text-2);
+  font-family: var(--f-cond);
+}
+.lvl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lvl .xprow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.lvl .xpn {
+  font-family: var(--f-mono);
+  font-size: var(--t11);
+  color: var(--text-2);
+}
+.xpbar {
+  display: block;
+  height: 4px;
+  background: var(--line);
+}
+.xpbar > i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.xphint {
+  margin: 0;
+  font-size: var(--t11);
+  color: var(--text-dim);
+}
+.miles {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: var(--t11);
+  color: var(--text-dim);
+}
+.miles li {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 8px;
+}
+.miles b {
+  font-family: var(--f-mono);
+  font-weight: 500;
+}
+.miles li.on {
+  color: var(--text-2);
+}
+.miles li.on b {
+  color: var(--gold);
+}
+/* the next milestone: brighter text and a leading bar (shape, not colour alone) */
+.miles li.next {
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--gold);
+  padding-left: 6px;
+}
+/* command unit: three actions in two columns so the counters stay inside the 200pt panel */
+.acts.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-width: 340px;
+}
+
+/* ---------------------------------------------------------------- story (story.md 8) */
+/* radio: bottom-left band, speaker + one line (8-4). Lifted above the banner / open panel in code. */
+.radio {
+  position: absolute;
+  left: calc(16px + var(--sal));
+  bottom: calc(28px + var(--sab));
+  max-width: min(460px, 60%);
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 14px 8px 14px;
+  pointer-events: none !important;
+  animation: radio-in 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes radio-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+.radio .who {
+  flex: none;
+  color: var(--cyan);
+}
+.radio .txt {
+  font-size: var(--t13);
+  line-height: 1.45;
+}
+/* GENESIS broadcast (8-7): #EDF2F6 text, a 1px #FF5757 line under it, no panel chrome */
+.broadcast {
+  position: absolute;
+  left: 50%;
+  top: 60px;
+  transform: translateX(-50%);
+  max-width: min(640px, 80%);
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 4px 6px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  color: var(--text);
+  font-family: var(--f-mono);
+  font-size: var(--t13);
+  pointer-events: none !important;
+}
+/* 08장: the red line draws left to right in 200 ms, then the words */
+.broadcast::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--red);
+  transform-origin: left;
+  animation: line-draw 200ms linear both;
+}
+.broadcast > * {
+  animation: words-in 120ms ease-out 200ms both;
+}
+@keyframes line-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+  }
+}
+.broadcast .lbl {
+  color: var(--red);
+}
+/* new-enemy card (8-6): top-right, dismissable, never blocks the map behind it */
+.card {
+  position: absolute;
+  right: 16px;
+  top: 64px;
+  width: 300px;
+  padding: 12px 14px 14px 16px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.card .hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.card .hd .lbl {
+  color: var(--red);
+}
+.card .x {
+  width: 44px;
+  height: 44px;
+  margin: -10px -10px -10px 0;
+}
+.card h3,
+.codex h3 {
+  margin: 0;
+  font-size: var(--t15);
+  font-weight: 600;
+}
+.card dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 4px 8px;
+  font-size: var(--t13);
+}
+.card dt {
+  color: var(--text-2);
+}
+.card dd {
+  margin: 0;
+}
+.card .maru,
+.codex .spec {
+  margin: 0;
+  font-size: var(--t11);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+/* codex card (8-11, 8-14): long-press; any tap closes it */
+.codex {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  transform: translate(-50%, -100%);
+  width: min(400px, 80%);
+  padding: 14px 16px 12px 18px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none !important;
+}
+.codex.below {
+  transform: translate(-50%, 0);
+}
+.codex .body {
+  margin: 0;
+  font-size: var(--t13);
+  line-height: 1.6;
+}
+.codex .hint {
+  color: var(--text-dim);
+}
+/* result + logs */
+.sheet .genesis {
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--red);
+  font-family: var(--f-mono);
+  font-size: var(--t11);
+  line-height: 1.5;
+}
+.sheet .genesis .lbl {
+  color: var(--red);
+}
+.sheet .summary {
+  margin: 0;
+  font-size: var(--t13);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.sheet.logs {
+  width: min(760px, calc(100% - 96px));
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: auto auto 1fr auto;
+  max-height: calc(100% - 96px);
+}
+.sheet.logs > .lbl,
+.sheet.logs > h2,
+.sheet.logs > .menu {
+  grid-column: 1 / -1;
+}
+.loglist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.logitem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 12px;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-left: 2px solid transparent;
+  color: var(--text);
+}
+.logitem[aria-pressed='true'] {
+  border-left-color: var(--cyan);
+}
+.logitem:disabled {
+  color: var(--text-dim);
+}
+.logitem small {
+  font-size: var(--t11);
+}
+.logitem .new {
+  color: var(--cyan);
+}
+.logbody {
+  margin: 0;
+  padding: 12px 16px;
+  min-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  line-height: 1.7;
+}
+.logbody.mono {
+  font-family: var(--f-mono);
+  font-size: var(--t11);
+}
+.logbody.sans {
+  font-family: var(--f-kr);
+  font-size: var(--t13);
+}
+/* the card never swallows a tap meant for the map under it; only its close button is live */
+.card {
+  pointer-events: none !important;
+}
+.card .x {
+  pointer-events: auto;
+}
+
+/* result statistics, beside the result sheet */
+.sheet.stats {
+  left: auto;
+  right: calc(48px + var(--sar) + var(--rail-w));
+  width: 340px;
+  gap: 10px;
+}
+.share {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: var(--t13);
+}
+.share li {
+  display: grid;
+  grid-template-columns: 110px 1fr 36px;
+  gap: 8px;
+  align-items: center;
+}
+.share small {
+  color: var(--text-2);
+}
+.share .mono {
+  text-align: right;
+}
+.bar {
+  display: block;
+  height: 6px;
+  background: var(--line);
+}
+.bar > i {
+  display: block;
+  height: 100%;
+  background: var(--metal);
+}
+.wavebars {
+  width: 100%;
+  height: auto;
+}
+.wavebars rect {
+  fill: transparent;
+}
+.wavebars rect.hit {
+  fill: var(--red);
+}
+.wavebars rect.played {
+  fill: var(--text-dim);
+}
+.wavebars text {
+  fill: var(--text-dim);
+  font-family: var(--f-mono);
+  font-size: 8px;
+  text-anchor: middle;
+}
+.sheet.stats dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  font-size: var(--t13);
+}
+.sheet.stats dt {
+  color: var(--text-2);
+}
+.sheet.stats dd {
+  margin: 0;
+  text-align: right;
+}

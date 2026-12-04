@@ -1,0 +1,410 @@
+/* App screens outside the battle: boot, hangar, Haewon map, briefing (art.md 7, 8). */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  padding: calc(24px + var(--sat)) calc(24px + var(--sar)) calc(24px + var(--sab)) calc(24px + var(--sal));
+  box-sizing: border-box;
+}
+.screen h1 {
+  margin: 4px 0 0;
+  font-family: var(--f-cond);
+  font-weight: 600;
+  font-size: var(--t28);
+  letter-spacing: 0.04em;
+}
+.screen h2 {
+  margin: 2px 0 0;
+  font-size: var(--t20);
+  font-weight: 600;
+}
+.s-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.btn.sq.back svg,
+.card .x svg {
+  width: 24px;
+  height: 24px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+
+/* ------------------------------------------------ drawings (08장: lines drawn in stroke order) */
+.drawing {
+  overflow: visible;
+}
+.drawing * {
+  fill: none;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 420ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  animation-delay: calc(var(--o) * 900ms);
+}
+.drawing .b {
+  stroke: #2e3640;
+  stroke-width: 0.05;
+}
+.drawing .route {
+  stroke: var(--text-2);
+  stroke-width: 0.07;
+}
+.drawing .elev {
+  stroke: var(--metal);
+  stroke-width: 0.05;
+}
+.drawing .core {
+  stroke: var(--cyan);
+  stroke-width: 0.07;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ------------------------------------------------ boot */
+.boot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+}
+.boot-l {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 520px;
+}
+.steps {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  gap: 12px;
+  align-items: baseline;
+  font-size: var(--t13);
+  opacity: 0;
+  animation: note-in 120ms ease-out forwards;
+  animation-delay: calc(var(--i) * 200ms + 300ms);
+}
+.steps .d {
+  color: var(--text);
+}
+.steps .ms {
+  color: var(--text-dim);
+  font-size: var(--t11);
+}
+.boot-map {
+  max-width: 55%;
+  height: auto;
+  align-self: center;
+}
+@keyframes note-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------ hangar */
+.hangar .bay {
+  position: absolute;
+  inset: 0;
+}
+.hangar .bay-art {
+  display: block;
+}
+.hangar .tag {
+  position: absolute;
+  font-size: var(--t11);
+  color: var(--text-dim);
+}
+.h-top {
+  position: absolute;
+  left: calc(24px + var(--sal));
+  top: calc(24px + var(--sat));
+}
+.h-menu {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+}
+.btn.mitem {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 16px;
+  text-align: left;
+}
+.btn.mitem b {
+  font-size: var(--t15);
+  font-weight: 600;
+}
+.btn.mitem small {
+  font-size: var(--t11);
+  opacity: 0.75;
+}
+.h-status {
+  position: absolute;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+}
+.h-status dl,
+.b-meta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  font-size: var(--t13);
+}
+.h-status dt,
+.b-meta dt {
+  color: var(--text-2);
+}
+.h-status dd,
+.b-meta dd {
+  margin: 0;
+  text-align: right;
+}
+.hangar .spec {
+  position: absolute;
+  display: flex;
+  gap: 16px;
+  font-size: var(--t11);
+  color: var(--text-2);
+}
+/* variant A: drawing to the right, menu column bottom-left, status top-right */
+.hangar-a .bay {
+  left: 34%;
+}
+.hangar-a .tag {
+  left: 24px;
+  bottom: calc(24px + var(--sab));
+}
+.hangar-a .h-menu {
+  left: calc(24px + var(--sal));
+  bottom: calc(24px + var(--sab));
+  flex-direction: column;
+  width: 300px;
+}
+.hangar-a .h-status {
+  right: calc(24px + var(--sar));
+  top: calc(24px + var(--sat));
+}
+.hangar-a .spec {
+  right: calc(24px + var(--sar));
+  bottom: calc(28px + var(--sab));
+}
+.toggle {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  cursor: pointer;
+}
+.toggle input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--cyan);
+}
+.toggle span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.toggle small {
+  color: var(--text-2);
+  font-size: var(--t11);
+}
+.btn.armed {
+  background: var(--text);
+  color: var(--bg);
+}
+
+/* ------------------------------------------------ Haewon map */
+.haewon .city {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 96px;
+  bottom: 24px;
+  width: calc(100% - 48px);
+  height: calc(100% - 120px);
+}
+.city .sea {
+  fill: #0d1115;
+}
+.city .coast {
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 0.3;
+}
+.city .river {
+  fill: none;
+  stroke: #1f262e;
+  stroke-width: 0.5;
+}
+.city .blk rect {
+  fill: none;
+  stroke: #2a323b;
+  stroke-width: 0.15;
+}
+.city .blk text {
+  fill: var(--text-dim);
+  font-family: var(--f-mono);
+  font-size: 1.6px;
+}
+.city .d7 text {
+  fill: var(--cyan);
+}
+.city .d7 rect {
+  fill: color-mix(in srgb, var(--cyan) 12%, transparent);
+  stroke: var(--cyan);
+  stroke-width: 0.3;
+}
+.city .d7 path,
+.city .d3 path {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 0.2;
+}
+.city .d3 rect {
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 0.25;
+  stroke-dasharray: 1 1;
+}
+.callout {
+  position: absolute;
+  padding: 14px 16px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 300px;
+}
+.callout h3 {
+  margin: 0;
+  font-size: var(--t15);
+  font-weight: 600;
+}
+.callout p {
+  margin: 0;
+  font-size: var(--t13);
+  color: var(--text-2);
+}
+.callout .btn {
+  margin-top: 8px;
+  min-height: 56px;
+}
+.callout.c7 {
+  right: 6%;
+  top: 22%;
+}
+.callout.c3 {
+  left: 10%;
+  top: 62%;
+  padding: 0;
+}
+
+/* ------------------------------------------------ briefing */
+.briefing {
+  display: grid;
+  grid-template-columns: 1fr minmax(320px, 420px);
+  grid-template-rows: auto 1fr auto;
+  gap: 16px 32px;
+}
+.briefing .s-head {
+  grid-column: 1 / -1;
+}
+.b-map {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+.b-map svg {
+  max-width: 100%;
+  max-height: 100%;
+}
+.b-text {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-self: center;
+}
+.b-quote {
+  margin: 0;
+  font-size: var(--t13);
+  line-height: 1.7;
+}
+.b-quote .lbl {
+  color: var(--cyan);
+  margin-right: 6px;
+}
+.b-enemies {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  font-size: var(--t13);
+}
+.b-enemies .unk {
+  color: var(--text-dim);
+}
+.b-text .start {
+  min-height: 56px;
+  margin-top: 4px;
+}
+.tips {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--t13);
+  color: var(--text-2);
+}
+
+/* ------------------------------------------------ reduce motion (08장): every move becomes a 100 ms fade */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 100ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: 100ms !important;
+}
+.reduce-motion .drawing * {
+  stroke-dashoffset: 0;
+  animation: none !important;
+}
+.reduce-motion .steps li {
+  opacity: 1;
+  animation: none !important;
+}
